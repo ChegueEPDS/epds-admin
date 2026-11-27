@@ -12,10 +12,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MailApiService } from '../services/mail-api.service';
+import { MailApiService, MailboxAccount } from '../services/mail-api.service';
 import { RichTextEditorComponent } from '../shared/rich-text-editor/rich-text-editor.component';
 import { AuthService } from '../services/auth.service';
 
@@ -63,6 +64,7 @@ const MAILBOX_PAGE_SIZE = 40;
     MatMenuModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
+    MatSelectModule,
     MatTabsModule,
     MatTooltipModule,
     RichTextEditorComponent
@@ -72,7 +74,9 @@ const MAILBOX_PAGE_SIZE = 40;
 })
 export class MailboxComponent implements OnInit {
   private readonly ui = inject(UiLanguageService);
-  mailbox: string | null = null;
+  accounts: MailboxAccount[] = [];
+  accountId = 'system';
+  isLoadingAccounts = true;
   folder: MailFolder = 'inbox';
   items: MailItem[] = [];
   selected: MailItem | null = null;
@@ -105,7 +109,33 @@ export class MailboxComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    void this.reload();
+    void this.loadAccounts();
+  }
+
+  get activeAccount(): MailboxAccount | undefined {
+    return this.accounts.find(({ id }) => id === this.accountId);
+  }
+
+  async loadAccounts(): Promise<void> {
+    this.isLoadingAccounts = true;
+    try {
+      const response = await firstValueFrom(this.mailApi.listAccounts());
+      this.accounts = response.accounts;
+      await this.reload();
+    } catch {
+      this.snackBar.open(this.ui.text('Failed to load mailbox accounts.'), this.ui.text('Close'), { duration: 4500 });
+    } finally {
+      this.isLoadingAccounts = false;
+    }
+  }
+
+  selectAccount(id: string): void {
+    if (id === this.accountId || this.composeDialog || this.isSending || !this.accounts.some((account) => account.id === id)) return;
+    this.accountId = id;
+    this.items = [];
+    this.clearSearch();
+    this.compose = { to: '', cc: '', bcc: '', subject: '', html: '' };
+    void this.reload('inbox');
   }
 
   async reload(folder: MailFolder = this.folder): Promise<void> {
@@ -119,9 +149,8 @@ export class MailboxComponent implements OnInit {
     this.hasMore = false;
     this.nextOlderDate = null;
     try {
-      const resp = await firstValueFrom(this.mailApi.listMailbox(folder, MAILBOX_PAGE_SIZE + 1));
+      const resp = await firstValueFrom(this.mailApi.listMailbox(folder, MAILBOX_PAGE_SIZE + 1, 0, this.accountId));
       if (request !== this.listRequest) return;
-      this.mailbox = resp?.mailbox || null;
       const items = resp.items as MailItem[];
       this.items = items.slice(0, MAILBOX_PAGE_SIZE);
       const nextItem = items[MAILBOX_PAGE_SIZE];
@@ -172,7 +201,6 @@ export class MailboxComponent implements OnInit {
       this.items = [...this.items, ...olderItems].sort(
         (a, b) => Date.parse(this.messageDate(b) || '') - Date.parse(this.messageDate(a) || '')
       );
-      this.mailbox = page.mailbox || this.mailbox;
       this.nextOlderDate = page.nextOlderDate || null;
       this.hasMore = page.hasMore;
     } catch (e: any) {
@@ -189,7 +217,7 @@ export class MailboxComponent implements OnInit {
     const before = new Date(since);
     before.setDate(before.getDate() + 1);
     since.setDate(since.getDate() - (days - 1));
-    return firstValueFrom(this.mailApi.listMailboxRange(folder, since.toISOString(), before.toISOString()));
+    return firstValueFrom(this.mailApi.listMailboxRange(folder, since.toISOString(), before.toISOString(), this.accountId));
   }
 
   async openMessage(item: MailItem): Promise<void> {
@@ -197,7 +225,7 @@ export class MailboxComponent implements OnInit {
     const request = ++this.detailRequest;
     this.isDetailLoading = true;
     try {
-      const resp = await firstValueFrom(this.mailApi.getMailboxMessage(item.id));
+      const resp = await firstValueFrom(this.mailApi.getMailboxMessage(item.id, this.accountId));
       if (request !== this.detailRequest) return;
       this.selected = (resp?.item as MailItem) || item;
     } catch (e: any) {
@@ -209,7 +237,7 @@ export class MailboxComponent implements OnInit {
   }
 
   openComposer(template: TemplateRef<unknown>, message: MailItem | null = null): void {
-    if (this.composeDialog || !this.auth.canEditFeature('mail')) return;
+    if (!this.activeAccount?.address || this.composeDialog || !this.auth.canEditFeature('mail')) return;
     this.forwarding = message;
     this.forwardTo = '';
     this.forwardComment = '';
@@ -240,11 +268,11 @@ export class MailboxComponent implements OnInit {
     dialog.disableClose = true;
     try {
       if (original) {
-        await firstValueFrom(this.mailApi.forwardMessage(original.id, { to, comment: this.forwardComment.trim() }));
+        await firstValueFrom(this.mailApi.forwardMessage(original.id, { to, comment: this.forwardComment.trim() }, this.accountId));
       } else {
         const cc = this.parseAddresses(this.compose.cc);
         const bcc = this.parseAddresses(this.compose.bcc);
-        await firstValueFrom(this.mailApi.sendMail({ to, subject, html, cc, bcc }));
+        await firstValueFrom(this.mailApi.sendMail({ to, subject, html, cc, bcc }, this.accountId));
         this.compose = { to: '', cc: '', bcc: '', subject: '', html: '' };
       }
       dialog.close();

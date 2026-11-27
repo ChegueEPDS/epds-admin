@@ -381,3 +381,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+.mailbox-heading {
+  flex: 1 1 26rem;
+  min-width: 0;
+  max-width: 26rem;
+}
+
+.mailbox-account {
+  width: 100%;
+}

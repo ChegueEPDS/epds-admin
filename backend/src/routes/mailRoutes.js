@@ -4,9 +4,10 @@ const { requireAuth, requireTenantFeature } = require('../middlewares/authMiddle
 
 const router = express.Router();
 
-router.post('/mail/send', requireAuth, requireTenantFeature('mail', 'edit'), controller.sendMail);
-router.get('/mailbox', requireAuth, requireTenantFeature('mail'), controller.listMailboxMessages);
-router.get('/mailbox/:id', requireAuth, requireTenantFeature('mail'), controller.getMailboxMessage);
-router.post('/mailbox/:id/forward', requireAuth, requireTenantFeature('mail', 'edit'), controller.forwardMailboxMessage);
+router.get('/mailbox/accounts', requireAuth, requireTenantFeature('mail'), controller.listAccounts);
+router.post('/mail/send', requireAuth, requireTenantFeature('mail', 'edit'), controller.resolveAccount, controller.sendMail);
+router.get('/mailbox', requireAuth, requireTenantFeature('mail'), controller.resolveAccount, controller.listMailboxMessages);
+router.get('/mailbox/:id', requireAuth, requireTenantFeature('mail'), controller.resolveAccount, controller.getMailboxMessage);
+router.post('/mailbox/:id/forward', requireAuth, requireTenantFeature('mail', 'edit'), controller.resolveAccount, controller.forwardMailboxMessage);
 
 module.exports = router;

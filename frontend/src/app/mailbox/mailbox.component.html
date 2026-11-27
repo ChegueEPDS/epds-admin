@@ -1,10 +1,17 @@
 <section class="page mailbox-page">
   <div class="page-title">
-    <div>
+    <div class="mailbox-heading">
       <h1>{{ 'Mail' | uiText }}</h1>
-      <p>{{ mailbox || 'Mailbox not configured' }}</p>
+      <mat-form-field *ngIf="accounts.length" appearance="outline" subscriptSizing="dynamic" class="mailbox-account">
+        <mat-label>{{ 'Mailbox' | uiText }}</mat-label>
+        <mat-select [value]="accountId" (selectionChange)="selectAccount($event.value)" [disabled]="isSending">
+          <mat-option *ngFor="let account of accounts" [value]="account.id">
+            {{ account.label }} · {{ account.address || ('Mailbox not configured' | uiText) }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
     </div>
-    <button mat-flat-button color="primary" [disabled]="isLoading" (click)="reload()">
+    <button mat-flat-button color="primary" [disabled]="isLoading || isLoadingAccounts" (click)="accounts.length ? reload() : loadAccounts()">
       <mat-icon class="material-symbols-outlined">refresh</mat-icon>
       {{ 'Refresh' | uiText }}
     </button>
@@ -12,10 +19,10 @@
 
   <div class="mail-navigation">
     <nav mat-tab-nav-bar [tabPanel]="mailPanel" aria-label="{{ 'Mail folders' | uiText }}">
-      <button mat-tab-link type="button" [active]="folder === 'inbox'" (click)="folder !== 'inbox' && reload('inbox')">{{ 'Inbox' | uiText }}</button>
-      <button mat-tab-link type="button" [active]="folder === 'sentitems'" (click)="folder !== 'sentitems' && reload('sentitems')">{{ 'Sent' | uiText }}</button>
+      <button mat-tab-link type="button" [active]="folder === 'inbox'" (click)="accounts.length && folder !== 'inbox' && reload('inbox')">{{ 'Inbox' | uiText }}</button>
+      <button mat-tab-link type="button" [active]="folder === 'sentitems'" (click)="accounts.length && folder !== 'sentitems' && reload('sentitems')">{{ 'Sent' | uiText }}</button>
     </nav>
-    <button *ngIf="auth.canEditFeature('mail')" mat-flat-button color="primary" type="button" (click)="openComposer(composer)">
+    <button *ngIf="activeAccount?.address && auth.canEditFeature('mail')" mat-flat-button color="primary" type="button" (click)="openComposer(composer)">
       <mat-icon class="material-symbols-outlined">edit</mat-icon>
       {{ 'Compose' | uiText }}
     </button>
@@ -34,11 +41,11 @@
       </div>
 
       <mat-card-content class="mailbox-content">
-        <div *ngIf="isLoading" class="loading-block">
+        <div *ngIf="isLoading || isLoadingAccounts" class="loading-block">
           <mat-progress-spinner diameter="42" mode="indeterminate"></mat-progress-spinner>
         </div>
 
-        <div *ngIf="!isLoading" class="mailbox-grid">
+        <div *ngIf="!isLoading && !isLoadingAccounts" class="mailbox-grid">
           <section class="list-panel" aria-label="{{ 'Message list' | uiText }}">
             @let visibleItems = filteredItems;
             <div class="panel-header">
@@ -88,7 +95,7 @@
                 <div class="message-head">
                   <div class="message-title">
                     <h3>{{ message.subject || '(No subject)' }}</h3>
-                    <button *ngIf="auth.canEditFeature('mail')" mat-stroked-button type="button" (click)="openComposer(composer, message)">
+                    <button *ngIf="activeAccount?.address && auth.canEditFeature('mail')" mat-stroked-button type="button" (click)="openComposer(composer, message)">
                       <mat-icon class="material-symbols-outlined">forward</mat-icon>
                       {{ 'Forward' | uiText }}
                     </button>
@@ -135,6 +142,7 @@
   <h2 mat-dialog-title>{{ forwarding ? ('Forward message' | uiText) : ('Compose mail' | uiText) }}</h2>
   <form class="compose-dialog" (ngSubmit)="send()">
     <mat-dialog-content class="compose-content">
+      <p><strong>{{ 'From' | uiText }}</strong> {{ activeAccount?.address }}</p>
       <div class="compose-form" *ngIf="!forwarding; else forwardForm">
         <mat-form-field appearance="outline">
           <mat-label>{{ 'To' | uiText }}</mat-label>

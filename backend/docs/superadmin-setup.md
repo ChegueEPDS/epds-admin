@@ -104,3 +104,20 @@ SuperAdminként nyisd meg a **Settings → Email templates** menüpontot, válas
 A PandA-logó a levélbe ágyazott PNG. A postafiókból indított éles továbbításnál a Graph az eredeti üzenetből piszkozatot készít, hogy a mellékletek is megmaradjanak. Ehhez a feladói postafiókon a `Mail.Send` mellett a `Mail.ReadWrite` alkalmazásjogosultság is szükséges.
 
 [Microsoft Graph továbbítási piszkozat](https://learn.microsoft.com/en-us/graph/api/message-createforward?view=graph-rest-1.0)
+
+### További postafiókok a Levelezés menüben
+
+A rendszerüzenetekhez használt postafiók automatikusan elsőként jelenik meg ExWorks néven a `MAIL_SENDER_UPN` alapján. További fiókokat a backend környezetében lehet megadni:
+
+```dotenv
+MAILBOX_ACCOUNTS=EXVA
+MAILBOX_EXVA_LABEL=ExVA
+MAILBOX_EXVA_UPN=notifications@example.com
+MAILBOX_EXVA_TENANT_ID=...
+MAILBOX_EXVA_CLIENT_ID=...
+MAILBOX_EXVA_CLIENT_SECRET=...
+```
+
+A `MAILBOX_ACCOUNTS` vesszővel elválasztott nagybetűs azonosítókat fogad. A címke opcionális. Az `EXVA` és az `EXNB_UPLOADER` alapértelmezett megjelenítési neve ExVA és ExNB uploader. Egyéb fióknál alapértelmezésben az azonosító jelenik meg. A Compose konfiguráció az `EXVA` és az `EXNB_UPLOADER` változóit továbbítja a backend konténernek. További azonosító esetén az adott fiók változóit a backend szolgáltatás környezetéhez kell adni, majd újra kell indítani a backendet.
+
+Az egyes alkalmazásregisztrációknak a megfelelő postafiókon Graph-olvasási és -küldési hozzáférésre van szükségük. A továbbítás a Graphban piszkozatot hoz létre, módosítja, majd elküldi, ezért ehhez írási hozzáférés is szükséges. A Levelezés menüt elérő felhasználók minden konfigurált fiókot látnak. Kézi küldés és továbbítás a meglévő szerkesztési jogosultsággal érhető el.

@@ -4,15 +4,16 @@ const { getGraphClient } = require('./graphClient');
 const { fetch } = require('undici');
 
 class GraphMailService {
-  constructor() {
-    this.defaultSender = process.env.MAIL_SENDER_UPN;
+  constructor({ sender = process.env.MAIL_SENDER_UPN, graphClient = getGraphClient } = {}) {
+    this.defaultSender = sender;
+    this.graphClient = graphClient;
     this.saveToSent = String(process.env.MAIL_SAVE_TO_SENT || 'true').toLowerCase() === 'true';
     this.inlineLogo = String(process.env.MAIL_INLINE_LOGO || 'false').toLowerCase() === 'true';
     this.inlineLogoTimeoutMs = Number(process.env.MAIL_INLINE_LOGO_TIMEOUT_MS || 5000);
   }
 
   get client() {
-    return getGraphClient();
+    return this.graphClient();
   }
 
   static logoCache = new Map();
@@ -79,7 +80,7 @@ class GraphMailService {
     };
   }
 
-  async sendMail({ to, subject, html, branding, from, cc = [], bcc = [], attachments = [] }) {
+  async sendMail({ to, subject, html, branding, from, cc = [], bcc = [], attachments = [] }, saveToSent = this.saveToSent) {
     const sender = from || this.defaultSender;
     if (!sender) throw new Error('MAIL_SENDER_UPN is not set');
     const legacy = await this.maybeInlineLogo({ html, attachments });
@@ -94,7 +95,7 @@ class GraphMailService {
     };
     await this.client.api(`/users/${encodeURIComponent(sender)}/sendMail`).post({
       message,
-      saveToSentItems: this.saveToSent
+      saveToSentItems: saveToSent
     });
   }
 
@@ -176,3 +177,4 @@ class GraphMailService {
 }
 
 module.exports = new GraphMailService();
+module.exports.GraphMailService = GraphMailService;

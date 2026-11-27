@@ -13,16 +13,18 @@ function getGraphClient() {
     throw new Error('AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET are required');
   }
 
+  client = createGraphClient({ tenantId, clientId, clientSecret });
+  return client;
+}
+
+function createGraphClient({ tenantId, clientId, clientSecret }) {
   const authProvider = new TokenCredentialAuthenticationProvider(
     new ClientSecretCredential(tenantId, clientId, clientSecret),
     {
       scopes: ['https://graph.microsoft.com/.default']
     }
   );
-  client = Client.initWithMiddleware({
-    authProvider
-  });
-  return client;
+  return Client.initWithMiddleware({ authProvider });
 }
 
-module.exports = { getGraphClient };
+module.exports = { getGraphClient, createGraphClient };
