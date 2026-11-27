@@ -11,9 +11,9 @@
         </mat-select>
       </mat-form-field>
     </div>
-    <button mat-flat-button color="primary" [disabled]="isLoading || isLoadingAccounts" (click)="accounts.length ? reload() : loadAccounts()">
+    <button mat-flat-button color="primary" class="mailbox-refresh" [attr.aria-label]="'Refresh' | uiText" [disabled]="isLoading || isLoadingAccounts" (click)="accounts.length ? reload() : loadAccounts()">
       <mat-icon class="material-symbols-outlined">refresh</mat-icon>
-      {{ 'Refresh' | uiText }}
+      <span class="mailbox-refresh-label">{{ 'Refresh' | uiText }}</span>
     </button>
   </div>
 

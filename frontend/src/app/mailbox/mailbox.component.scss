@@ -383,11 +383,48 @@
 }
 
 .mailbox-heading {
-  flex: 1 1 26rem;
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.6vw, 28px);
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 26rem;
+}
+
+.mailbox-heading h1 {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
 }
 
 .mailbox-account {
-  width: 100%;
+  flex: 0 1 17rem;
+  min-width: 0;
+}
+
+.mailbox-refresh {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .mailbox-page .page-title {
+    gap: 8px;
+  }
+
+  .mailbox-heading h1 {
+    font-size: clamp(1rem, 5vw, 1.5rem);
+  }
+
+  .mailbox-refresh {
+    min-width: 40px;
+    padding-inline: 0;
+  }
+
+  .page-title .mailbox-refresh mat-icon {
+    margin: 0;
+  }
+
+  .mailbox-refresh-label {
+    display: none;
+  }
 }
