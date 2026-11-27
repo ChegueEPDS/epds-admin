@@ -41,6 +41,10 @@
         <button mat-icon-button type="button" matTooltip="{{ 'Edit tenant' | uiText }}" (click)="openEditTenant(tenant)">
           <mat-icon class="material-symbols-outlined">edit</mat-icon>
         </button>
+        <button mat-icon-button color="warn" type="button" [attr.aria-label]="'Delete tenant' | uiText"
+          [matTooltip]="'Delete tenant' | uiText" (click)="openDeleteTenant(tenant)">
+          <mat-icon class="material-symbols-outlined">delete</mat-icon>
+        </button>
       </td>
     </ng-container>
 

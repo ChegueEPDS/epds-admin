@@ -71,6 +71,13 @@ export class AppComponent {
       this.tenants = [...this.tenants.filter((item) => item.id !== tenant.id), tenant]
         .sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name));
     });
+    this.admin.tenantDeleted$.subscribe((id) => {
+      this.tenants = this.tenants.filter((tenant) => tenant.id !== id);
+      if (this.auth.getTenantContextId() === id) {
+        this.auth.setTenantContext(null);
+        this.tenantContextId = '';
+      }
+    });
     this.auth.user$.subscribe((user) => {
       if (!user) {
         this.recommendationUser = undefined;

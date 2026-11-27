@@ -11,6 +11,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AdminService, AdminTenant } from '../../services/admin.service';
 import { TenantFeatureKey } from '../../services/auth.service';
+import { TenantDeleteDialogComponent } from './tenant-delete-dialog.component';
 import { TenantDialogComponent } from './tenant-dialog.component';
 
 @Component({
@@ -88,6 +89,22 @@ export class AdminTenantsComponent implements OnInit {
         .map((item) => item.id === updated.id ? updated : item)
         .sort((a, b) => this.tenantLabel(a).localeCompare(this.tenantLabel(b))));
       this.snackBar.open(this.ui.text('Tenant saved.'), this.ui.text('Close'), { duration: 3000 });
+    });
+  }
+
+  openDeleteTenant(tenant: AdminTenant): void {
+    const ref = this.dialog.open(TenantDeleteDialogComponent, {
+      width: '520px',
+      maxWidth: 'calc(100vw - 32px)',
+      data: tenant
+    });
+    ref.afterClosed().subscribe((result) => {
+      if (!result) return;
+      this.tenants.update((tenants) => tenants.filter((item) => item.id !== tenant.id));
+      const message = result.failedFiles
+        ? this.ui.text('Tenant deleted. {0} files could not be removed.', result.failedFiles)
+        : this.ui.text('Tenant deleted.');
+      this.snackBar.open(message, this.ui.text('Close'), { duration: 6000 });
     });
   }
 

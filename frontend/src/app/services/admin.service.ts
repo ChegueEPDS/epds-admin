@@ -12,6 +12,12 @@ export type AccountingNotifications = {
   entityEmails?: Record<string, string>;
 };
 
+export interface TenantDeletionImpact {
+  tenant: Pick<AdminTenant, 'id' | 'name' | 'displayName'>;
+  counts: Record<string, number>;
+  confirmation: string;
+}
+
 export type AdminTenant = {
   id: string;
   name: string;
@@ -132,6 +138,8 @@ export type IntegrationMutationResult = {
 export class AdminService {
   private readonly tenantSaved = new Subject<AdminTenant>();
   readonly tenantSaved$ = this.tenantSaved.asObservable();
+  private readonly tenantDeleted = new Subject<string>();
+  readonly tenantDeleted$ = this.tenantDeleted.asObservable();
 
   private baseUrl = `${environment.apiBaseUrl}/admin`;
 
@@ -181,6 +189,20 @@ export class AdminService {
   listTenants(): Observable<AdminTenant[]> {
     return this.http.get<{ tenants: AdminTenant[] }>(`${this.baseUrl}/tenants`, { withCredentials: true })
       .pipe(map((res) => res.tenants || []));
+  }
+
+  tenantDeletionImpact(tenantId: string): Observable<TenantDeletionImpact> {
+    return this.http.get<TenantDeletionImpact>(
+      `${this.baseUrl}/tenants/${encodeURIComponent(tenantId)}/deletion-impact`,
+      { withCredentials: true }
+    );
+  }
+
+  deleteTenant(tenantId: string, confirmation: string): Observable<{ failedFiles: number }> {
+    return this.http.delete<{ failedFiles: number }>(
+      `${this.baseUrl}/tenants/${encodeURIComponent(tenantId)}`,
+      { body: { confirmation }, withCredentials: true }
+    ).pipe(tap(() => this.tenantDeleted.next(tenantId)));
   }
 
   tenantCurrencies(): Observable<string[]> {

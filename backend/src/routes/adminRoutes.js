@@ -1,6 +1,7 @@
 const rateLimit = require('express-rate-limit');
 const express = require('express');
 const controller = require('../controllers/adminControllerFacade');
+const tenantDeletion = require('../controllers/tenantDeletionController');
 const accounts = require('../controllers/accountAdminController');
 const mailTemplates = require('../controllers/mailTemplateAdminController');
 const integrationController = require('../controllers/integrationAdminController');
@@ -36,6 +37,8 @@ router.get('/admin/tenants', superAdminOnly, controller.listTenants);
 router.get('/admin/tenant-currencies', superAdminOnly, (_req, res) => res.json({ currencies: currencyOptions() }));
 router.post('/admin/tenants', superAdminOnly, controller.createTenant);
 router.patch('/admin/tenants/:id', superAdminOnly, controller.updateTenant);
+router.get('/admin/tenants/:id/deletion-impact', superAdminOnly, tenantDeletion.preview);
+router.delete('/admin/tenants/:id', superAdminOnly, tenantDeletion.remove);
 router.get('/admin/integrations', superAdminOnly, integrationController.listClients);
 router.post('/admin/integrations', superAdminOnly, integrationController.createClient);
 router.patch('/admin/integrations/:id', superAdminOnly, integrationController.updateClient);
