@@ -1,4 +1,5 @@
 const { activeEntities, accountingSettings } = require('../services/accountingNotifications');
+const { normalizeTenantShortName } = require('../services/tenantShortName');
 const { tenantLogoError } = require('../services/tenantLogo');
 const {query}=require('../postgres');
 const tenantRepository=require('../repositories/postgres/tenantRepository');
@@ -6,6 +7,7 @@ const { validateDefaultCurrency } = require('../services/tenantCurrency');
 const { workTurnoverError } = require('../services/workTurnover');
 function tenantView(t) {
   return { id: String(t._id), name: t.name, displayName: t.displayName || t.name, type: t.type,
+    shortName: t.shortName ?? null,
     logoDataUrl: t.logoDataUrl ?? null,
     weeklyWorkSummary: Boolean(t.weeklyWorkSummarySince),
     accountingNotifications: t.accountingNotifications, accountingEntities: activeEntities(t.workFieldSettings),
@@ -28,6 +30,7 @@ async function saveTenant(req, res, next, existing = null) {
       defaultCurrency = validateDefaultCurrency(req.body.defaultCurrency, existing?.defaultCurrency);
       if (!defaultCurrency) return res.status(400).json({ error: 'Select an available default currency.' });
     }
+    const shortName = normalizeTenantShortName(req.body?.shortName);
     const logoDataUrl = req.body?.logoDataUrl;
     const logoError = tenantLogoError(logoDataUrl);
     if (logoError) return res.status(400).json({ error: logoError });
@@ -40,7 +43,7 @@ async function saveTenant(req, res, next, existing = null) {
     const financeAccess = req.body?.financeAccess ?? existing?.features?.financeAccess?.enabled;
     const features = type === 'finance' ? {} : { ...req.body?.features, financeAccess: { enabled: financeAccess === true } };
     const accountingNotifications = accountingSettings(req.body?.accountingNotifications, existing?.workFieldSettings);
-    const saved = await tenantRepository.save({ ...existing, name, displayName, type, defaultCurrency, workTurnoverDay, alignWorkSequence, logoDataUrl, accountingNotifications,
+    const saved = await tenantRepository.save({ ...existing, name, displayName, shortName, type, defaultCurrency, workTurnoverDay, alignWorkSequence, logoDataUrl, accountingNotifications,
       weeklyWorkSummary: req.body?.weeklyWorkSummary,
       features, seats: existing?.seats || { max: 0, used: 0 }, seatsManaged: existing?.seatsManaged || 'manual' });
     await query('UPDATE license_customers SET customer_name=$2,normalized_customer_name=lower($2),updated_at=now() WHERE tenant_id=$1', [saved._id, displayName]);

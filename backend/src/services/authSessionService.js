@@ -88,7 +88,7 @@ function parseCookies(req) {
 async function findContextTenant(id) {
   return usingPostgres()
     ? tenantStore().findById(id)
-    : Tenant.findById(id).lean().select('name displayName logoDataUrl type features professionRbacEnabled');
+    : Tenant.findById(id).lean().select('name displayName shortName logoDataUrl type features professionRbacEnabled');
 }
 
 function normalizeTenantFeatures(tenant, tenantRestricted = false) {
@@ -121,7 +121,7 @@ async function buildUserContext(user, session = null, includeTenantOptions = tru
       (item) => item && item.type !== 'finance'
     ).map((item) => ({
       id: String(item._id), name: item.name, displayName: item.displayName || item.name,
-      type: item.type, logoDataUrl: item.logoDataUrl || null, features: normalizeTenantFeatures(item, true)
+      type: item.type, shortName: item.shortName ?? null, logoDataUrl: item.logoDataUrl || null, features: normalizeTenantFeatures(item, true)
     }))
     : [];
 

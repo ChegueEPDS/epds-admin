@@ -424,6 +424,7 @@ function presentDomain(domain, summary = {}) {
     owner: domain.owner || 'EPDS',
     tenantId: tenant?._id ? String(tenant._id) : (domain.tenantId ? String(domain.tenantId) : null),
     tenantName: tenant?.name || null,
+    tenantShortName: tenant?.shortName || null,
     tenantDisplayName: tenant?.displayName || tenant?.name || null,
     enabled: domain.enabled,
     monitoringState: domain.monitoringState,
@@ -470,7 +471,7 @@ async function buildDomainList(scope = {}) {
   const postgres = databaseEngine() === 'postgresql';
   const domains = postgres
     ? await domainHealthRepository.listMonitors({ tenantId: scope.tenantId || null, all: isGlobalTenant(scope) })
-    : await DomainMonitor.find(domainScopeQuery(scope)).sort({ name: 1 }).populate('tenantId', 'name displayName').lean(false);
+    : await DomainMonitor.find(domainScopeQuery(scope)).sort({ name: 1 }).populate('tenantId', 'name displayName shortName').lean(false);
   const since = new Date(Date.now() - RECENT_ISSUE_MS);
   const visibleDomainIds = domains.map((domain) => domain._id);
   const checks = visibleDomainIds.length
@@ -521,7 +522,7 @@ async function buildPublicStatusReport({ owner, scope = { role: 'SuperAdmin' } }
   const ownerFilter = owner && owner !== 'all' ? { owner } : {};
   const domains = databaseEngine() === 'postgresql'
     ? await domainHealthRepository.listMonitors({ ...reportScope(scope), enabled: true, owner: ownerFilter.owner || null })
-    : await DomainMonitor.find({ enabled: true, ...ownerFilter, ...(reportScope(scope).all ? {} : { tenantId: scope.tenantId || null }) }).sort({ name: 1 }).populate('tenantId', 'name displayName').lean(false);
+    : await DomainMonitor.find({ enabled: true, ...ownerFilter, ...(reportScope(scope).all ? {} : { tenantId: scope.tenantId || null }) }).sort({ name: 1 }).populate('tenantId', 'name displayName shortName').lean(false);
   const domainIds = domains.map((domain) => domain._id);
   const [checksByDomain, pageSpeedByDomain] = await Promise.all([
     loadChecksForDomains(domainIds),

@@ -63,6 +63,7 @@ export class TenantDialogComponent {
     return this.data.tenant?.accountingEntities ?? [];
   }
   displayName = '';
+  shortName = '';
   type: TenantType = 'company';
   types: { value: TenantType; label: string }[] = [
     { value: 'company', label: 'Company' },
@@ -94,6 +95,7 @@ export class TenantDialogComponent {
   ) {
     if (data.tenant) {
       this.name = data.tenant.name || '';
+      this.shortName = data.tenant.shortName || '';
       this.displayName = data.tenant.displayName || data.tenant.name || '';
       this.type = data.tenant.type || 'company';
       this.financeAccess = data.tenant.financeAccess === true;
@@ -190,7 +192,7 @@ export class TenantDialogComponent {
     if (this.saving() || this.readingLogo()) return;
     this.saving.set(true);
     this.applyFeaturePolicy();
-    const payload = { name: this.name, displayName: this.displayName, type: this.type, features: this.features,
+    const payload = { name: this.name, displayName: this.displayName, shortName: this.shortName, type: this.type, features: this.features,
       logoDataUrl: this.logoChange,
       weeklyWorkSummary: this.type === 'finance' ? undefined : this.weeklyWorkSummary,
       accountingNotifications: this.type === 'company' ? {

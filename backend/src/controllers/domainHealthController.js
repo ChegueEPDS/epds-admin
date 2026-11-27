@@ -65,7 +65,7 @@ function ownerForTenant(tenant, input) {
 
 async function populateDomainTenant(domain) {
   if (databaseEngine() === 'postgresql') return domain;
-  await domain.populate('tenantId', 'name displayName');
+  await domain.populate('tenantId', 'name displayName shortName');
   return domain;
 }
 

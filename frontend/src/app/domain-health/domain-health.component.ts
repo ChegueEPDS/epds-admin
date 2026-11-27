@@ -520,7 +520,8 @@ export class DomainHealthComponent implements OnInit, OnDestroy {
   }
 
   ownerText(domain: DomainMonitor): string {
-    return domain.owner || domain.tenantDisplayName || domain.tenantName || '-';
+    const tenantShortName = domain.tenantName === 'exnb-exva' ? null : domain.tenantShortName;
+    return tenantShortName || domain.owner || domain.tenantDisplayName || domain.tenantName || '-';
   }
 
   chartMaxMs(): number {

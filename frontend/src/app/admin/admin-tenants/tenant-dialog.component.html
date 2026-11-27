@@ -13,6 +13,11 @@
     </mat-form-field>
 
     <mat-form-field appearance="outline">
+      <mat-label>{{ 'Short name' | uiText }}</mat-label>
+      <input matInput name="shortName" [(ngModel)]="shortName" maxlength="40">
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
       <mat-label>{{ 'Type' | uiText }}</mat-label>
       <mat-select name="type" [(ngModel)]="type" (ngModelChange)="onTypeChange()" required>
         <mat-option *ngFor="let typeOption of types" [value]="typeOption.value">

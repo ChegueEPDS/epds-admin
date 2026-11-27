@@ -1,4 +1,5 @@
 const { activeEntities, accountingSettings } = require('../services/accountingNotifications');
+const { normalizeTenantShortName } = require('../services/tenantShortName');
 const { tenantLogoError } = require('../services/tenantLogo');
 const Tenant = require('../models/tenant');
 const DomainMonitor = require('../models/domainMonitor');
@@ -125,6 +126,7 @@ function presentTenant(tenant) {
     name: tenant.name,
     displayName: tenant.displayName || tenant.name,
     type: tenant.type,
+    shortName: tenant.shortName ?? null,
     logoDataUrl: tenant.logoDataUrl ?? null,
     weeklyWorkSummary: Boolean(tenant.weeklyWorkSummarySince),
     accountingNotifications: tenant.accountingNotifications ?? null,
@@ -159,6 +161,7 @@ exports.createTenant = async (req, res) => {
     if (!type) return res.status(400).json({ error: 'Valid tenant type is required' });
     const currency = req.body?.defaultCurrency === undefined ? DEFAULT_CURRENCY : validateDefaultCurrency(req.body.defaultCurrency);
     if (!currency) return res.status(400).json({ error: 'Select an available default currency.' });
+    const shortName = normalizeTenantShortName(req.body?.shortName);
     const logoDataUrl = req.body?.logoDataUrl;
     const logoError = tenantLogoError(logoDataUrl);
     if (logoError) return res.status(400).json({ error: logoError });
@@ -173,6 +176,7 @@ exports.createTenant = async (req, res) => {
     const tenant = await Tenant.create({
       name,
       displayName,
+      shortName,
       type,
       logoDataUrl,
       weeklyWorkSummarySince: req.body?.weeklyWorkSummary === true ? new Date() : null,
@@ -205,6 +209,7 @@ exports.updateTenant = async (req, res) => {
     if (!name) return res.status(400).json({ error: 'Tenant name is required' });
     if (!type) return res.status(400).json({ error: 'Valid tenant type is required' });
 
+    const shortName = normalizeTenantShortName(req.body?.shortName);
     const logoDataUrl = req.body?.logoDataUrl;
     const logoError = tenantLogoError(logoDataUrl);
     if (logoError) return res.status(400).json({ error: logoError });
@@ -226,6 +231,7 @@ exports.updateTenant = async (req, res) => {
     if (accountingNotifications !== undefined) tenant.accountingNotifications = accountingNotifications;
     tenant.name = name;
     tenant.displayName = displayName;
+    if (shortName !== undefined) tenant.shortName = shortName;
     tenant.type = type;
     if (logoDataUrl !== undefined) tenant.logoDataUrl = logoDataUrl;
     if (req.body?.defaultCurrency !== undefined) {

@@ -92,7 +92,7 @@
                   [disabled]="access.loading || access.error || !access.tenants.length" aria-label="{{ 'Pénzügyi tenant' | uiText }}">
             <option value="">{{ 'Válassz tenantot' | uiText }}</option>
             @for (tenant of access.tenants; track tenant.id) {
-              <option [value]="tenant.id">{{ tenant.name }}</option>
+              <option [value]="tenant.id">{{ tenant.shortName || tenant.name }}</option>
             }
           </select>
         </label>

@@ -66,6 +66,11 @@ export class AppComponent {
         this.currentUrl = (event as NavigationEnd).urlAfterRedirects;
         this.isPublicRoute = this.isPublicPath(this.currentUrl);
       });
+    this.admin.tenantSaved$.subscribe((tenant) => {
+      if (!this.auth.isSuperAdmin()) return;
+      this.tenants = [...this.tenants.filter((item) => item.id !== tenant.id), tenant]
+        .sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name));
+    });
     this.auth.user$.subscribe((user) => {
       if (!user) {
         this.recommendationUser = undefined;
@@ -112,7 +117,7 @@ export class AppComponent {
   }
 
   tenantLabel(tenant: AdminTenant): string {
-    return tenant.displayName || tenant.name;
+    return tenant.shortName || tenant.displayName || tenant.name;
   }
 
   changeTenantContext(tenantId: string): void {

@@ -134,9 +134,9 @@ router.use('/finance', requireSessionAuth, financeOnly);
 router.get('/finance/tenants', handle(async (_req, res) => {
   const candidates = pg() ? await tenants.list() : await Tenant.find({
     'features.workBoard.enabled': true, 'features.financeAccess.enabled': true
-  }).select('name displayName logoDataUrl type features.workBoard features.financeAccess').lean();
+  }).select('name displayName shortName logoDataUrl type features.workBoard features.financeAccess').lean();
   res.json({ tenants: candidates.filter(eligible).map((tenant) => ({
-    ...presentTenant(tenant), logoDataUrl: tenant.logoDataUrl || undefined
+    ...presentTenant(tenant), shortName: tenant.shortName ?? null, logoDataUrl: tenant.logoDataUrl || undefined
   })).sort((a, b) => a.name.localeCompare(b.name, 'hu')) });
 }));
 

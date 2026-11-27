@@ -34,13 +34,14 @@ export type AuthUser = {
   tenantOptions?: TenantContext[];
 };
 
-export type FinanceTenant = { id: string; name: string; logoDataUrl?: string | null };
+export type FinanceTenant = { id: string; name: string; shortName?: string | null; logoDataUrl?: string | null };
 type FinanceTenantList = { tenants: FinanceTenant[]; loading?: boolean; error?: boolean };
 
 export type TenantContext = {
   id: string;
   name: string;
   displayName?: string;
+  shortName?: string | null;
   type: 'company' | 'client' | 'finance';
   logoDataUrl?: string | null;
   features: TenantFeatures;

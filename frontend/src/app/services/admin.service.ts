@@ -1,7 +1,7 @@
 import type { UiLanguage } from '../i18n/ui-language.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, Subject, map, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { TenantFeatures } from './auth.service';
 
@@ -16,6 +16,7 @@ export type AdminTenant = {
   id: string;
   name: string;
   displayName?: string;
+  shortName?: string | null;
   logoDataUrl?: string | null;
   type: TenantType;
   defaultCurrency?: string;
@@ -37,6 +38,7 @@ export type TenantPayload = {
   logoDataUrl?: string | null;
   name: string;
   displayName?: string;
+  shortName?: string | null;
   type: TenantType;
   defaultCurrency?: string;
   workTurnoverDay?: string;
@@ -128,6 +130,9 @@ export type IntegrationMutationResult = {
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
+  private readonly tenantSaved = new Subject<AdminTenant>();
+  readonly tenantSaved$ = this.tenantSaved.asObservable();
+
   private baseUrl = `${environment.apiBaseUrl}/admin`;
 
   constructor(private http: HttpClient) {}
@@ -185,7 +190,7 @@ export class AdminService {
 
   createTenant(payload: TenantPayload): Observable<AdminTenant> {
     return this.http.post<{ tenant: AdminTenant }>(`${this.baseUrl}/tenants`, payload, { withCredentials: true })
-      .pipe(map((res) => res.tenant));
+      .pipe(map((res) => res.tenant), tap((tenant) => this.tenantSaved.next(tenant)));
   }
 
   updateTenant(tenantId: string, payload: TenantPayload): Observable<AdminTenant> {
@@ -193,7 +198,7 @@ export class AdminService {
       `${this.baseUrl}/tenants/${encodeURIComponent(tenantId)}`,
       payload,
       { withCredentials: true }
-    ).pipe(map((res) => res.tenant));
+    ).pipe(map((res) => res.tenant), tap((tenant) => this.tenantSaved.next(tenant)));
   }
 
   listIntegrations(): Observable<IntegrationClient[]> {

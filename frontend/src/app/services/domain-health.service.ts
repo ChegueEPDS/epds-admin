@@ -31,6 +31,7 @@ export type DomainMonitor = {
   owner: string;
   tenantId?: string | null;
   tenantName?: string | null;
+  tenantShortName?: string | null;
   tenantDisplayName?: string | null;
   enabled: boolean;
   monitoringState?: { lastAttemptAt?: string; decision?: string; quorum?: number; locations?: { name: string; vote: string }[] };

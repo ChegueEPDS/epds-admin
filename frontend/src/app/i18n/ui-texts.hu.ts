@@ -315,6 +315,8 @@ export const HU_UI_TEXTS: Readonly<Record<string, string>> = {
   "Developer integration guide": "Fejlesztői integrációs útmutató",
   "Discard changes": "Módosítások elvetése",
   "Display name": "Megjelenített név",
+  "Short name": "Rövid név",
+  "Tenant short name must be text up to 40 characters.": "A tenant rövid neve legfeljebb 40 karakterből állhat.",
   "Displayed columns": "Megjelenített oszlopok",
   "Document": "Dokumentum",
   "Document could not be deleted.": "A dokumentum törlése sikertelen.",

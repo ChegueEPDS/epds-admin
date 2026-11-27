@@ -103,7 +103,7 @@ async function projectTenants(client) {
   const collection = await firstExistingCollection(client, ['tenants']);
   const docs = await sourceDocuments(client, collection);
   for (const doc of docs) await upsert(client, 'tenants', {
-    id: id(doc._id), name: doc.name, display_name: doc.displayName || null,
+    id: id(doc._id), name: doc.name, display_name: doc.displayName || null, short_name: doc.shortName || null,
     type: doc.type || 'company', owner_user_id: null,
     seats_max: Number(doc.seats?.max || 0), seats_used: Number(doc.seats?.used || 0),
     seats_managed: doc.seatsManaged || 'stripe', features: json(doc.features, {}),
