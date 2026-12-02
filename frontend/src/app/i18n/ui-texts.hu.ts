@@ -218,6 +218,8 @@ export const HU_UI_TEXTS: Readonly<Record<string, string>> = {
   "Bold": "Félkövér",
   "Border": "Szegély",
   "Both use successful checks. At least 95% of those checks responded within the P95 time. The chart leaves gaps on days without a successful response sample.": "Mindkét érték sikeres ellenőrzéseken alapul. Ezek legalább 95%-a a P95 értékén belül válaszolt. Az ábra üresen hagyja azokat a napokat, amikor nem volt sikeres mérés.",
+  "Drag and drop a file here, or browse to select it.": "Húzd ide a fájlt, vagy válaszd ki tallózással.",
+  "Change file": "Fájl cseréje",
   "Browse files": "Fájlok tallózása",
   "Bulleted list": "Felsorolás",
   "Cancel": "Mégse",

@@ -107,19 +107,22 @@
 
   <ng-template #certificateUpload>
     <h2 mat-dialog-title id="certificate-upload-title">{{ 'Upload performance certificate' | uiText }}</h2>
-    <mat-dialog-content>
-      <div class="certificate-drop-zone" [class.dragging]="certificateDragging"
+    <mat-dialog-content class="certificate-upload-content">
+      <div #certificateDropZone class="certificate-drop-zone" [class.dragging]="certificateDragging"
         (dragover)="$event.preventDefault(); certificateDragging = true"
-        (dragleave)="certificateDragging = false"
+        (dragleave)="certificateDragging = certificateDropZone.contains($any($event.relatedTarget))"
         (drop)="certificateDragging = false; certificateSelection = dropCertificate($event, certificateInput)">
-        <mat-icon class="material-symbols-outlined">upload_file</mat-icon>
-        <span>{{ 'Drop the file here' | uiText }}</span>
+        <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ certificateSelection ? 'task' : 'upload_file' }}</mat-icon>
+        @if (certificateSelection) {
+          <strong class="certificate-file-name" aria-live="polite">{{ certificateSelection.name }}</strong>
+        } @else {
+          <span>{{ 'Drag and drop a file here, or browse to select it.' | uiText }}</span>
+        }
         <input #certificateInput type="file" hidden (change)="certificateSelection = certificateInput.files?.[0] ?? null">
-        <button mat-stroked-button type="button" (click)="certificateInput.click()">{{ 'Select file' | uiText }}</button>
-        @if (certificateSelection) { <strong class="certificate-file-name">{{ certificateSelection.name }}</strong> }
+        <button mat-stroked-button type="button" (click)="certificateInput.click()">{{ (certificateSelection ? 'Change file' : 'Browse files') | uiText }}</button>
       </div>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="certificate-upload-actions">
       <button mat-button type="button" mat-dialog-close>{{ 'Cancel' | uiText }}</button>
       <button mat-flat-button color="primary" type="button" [mat-dialog-close]="certificateSelection"
         [disabled]="!certificateSelection">{{ 'Attach' | uiText }}</button>
@@ -738,9 +741,12 @@
           <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'completion', work: work }"/>
           @if (performanceCertificateDocument; as certificate) {
             <button type="button" class="certificate-download" (click)="previewCertificate(certificate, certificatePreview)" [disabled]="certificatePreviewLoading"
-              [title]="certificate.fileName">
+              #certificateButton
+              (mouseenter)="certificateButton.title = certificateLabel.scrollHeight > certificateLabel.clientHeight ? (certificateLabel.textContent || '') : ''">
               <img class="document-type-icon" [src]="documentIcon(certificate)" alt="">
-              <span>{{ 'Performance Certificate' | uiText }}</span>
+              <span class="certificate-caption">
+                <span #certificateLabel class="certificate-caption-text">{{ 'Performance Certificate' | uiText }}</span>
+              </span>
             </button>
           }
         </section>

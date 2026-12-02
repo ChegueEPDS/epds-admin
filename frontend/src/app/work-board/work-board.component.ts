@@ -560,7 +560,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     this.certificateDragging = false;
     const form = this.workForm;
     const file = await firstValueFrom(this.dialog.open<unknown, unknown, File>(template, {
-      width: '480px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'certificate-upload-title'
+      width: '520px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'certificate-upload-title'
     }).afterClosed());
     if (this.workForm === form && this.showWorkForm) {
       this.certificateFile = file ?? null;
