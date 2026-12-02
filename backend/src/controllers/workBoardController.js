@@ -12,7 +12,7 @@ const WorkSequence = require('../models/workSequence');
 const { WorkDocument, WORK_DOCUMENT_CATEGORIES } = require('../models/workDocument');
 const fileStorage = require('../services/fileStorageService');
 const workFields = require('../services/workFields');
-const { workBillingDates } = require('../services/workBillingDates');
+const { workBillingDates, subWorkBillingDates } = require('../services/workBillingDates');
 const { alignedWorkYear } = require('../services/workTurnover');
 const tenantCurrency = require('../services/tenantCurrency');
 const { workBoardSort, mongoSortStages } = require('../services/workBoardSort');
@@ -497,6 +497,7 @@ exports.createSubWork = (req, res) => withErrors(res, async () => {
   const latest = await SubWorkItem.findOne({ ...scopeQuery(req.scope), workItemId: work._id }).sort({ sequenceNumber: -1 }).select('sequenceNumber').lean();
   const sequenceNumber = await allocateSequence(req.scope.tenantId, `sub-work:${work._id}`, latest?.sequenceNumber);
   const subPayload = subWorkPayload(req.body, work);
+  Object.assign(subPayload, subWorkBillingDates(subPayload));
   const exchangeRates = await lockSubWorkRates({}, subPayload);
   const subWork = await SubWorkItem.create({
     ...subPayload, exchangeRates, ...scopeQuery(req.scope), workItemId: work._id,
@@ -516,6 +517,7 @@ exports.updateSubWork = (req, res) => withErrors(res, async () => {
   const work = await scopedWork(subWork.workItemId, req.scope);
   const subPayload = subWorkPayload(req.body, work, subWork);
   const previous = subWork.toObject();
+  Object.assign(subPayload, subWorkBillingDates(subPayload, previous));
   const exchangeRates = await lockSubWorkRates(previous, subPayload);
   Object.assign(subWork, subPayload, { exchangeRates, updatedBy: req.userId });
   if (Object.prototype.hasOwnProperty.call(req.body || {}, 'responsibleUserId')) {

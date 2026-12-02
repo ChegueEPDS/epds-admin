@@ -1,5 +1,6 @@
 const { recordPostgresStatus } = require('../../services/workStatusNotifications');
 const { BILLABLE, enqueuePostgres } = require('../../services/accountingNotifications');
+const { subWorkBillingDates } = require('../../services/workBillingDates');
 const { lockSubWorkRates } = require('../../services/workExchangeRates');
 const mongoose = require('mongoose');
 const { query, withTransaction } = require('../../postgres');
@@ -252,11 +253,12 @@ async function restoreWork(tenantId, workId, actorId) {
   });
 }
 
-async function createSubWork(tenantId, workId, actorId, input) {
+async function createSubWork(tenantId, workId, actorId, payload) {
   return withTransaction(async (client) => {
     const locked = await client.query('SELECT id FROM work_items WHERE id=$1 AND tenant_id=$2 AND archived_at IS NULL FOR UPDATE', [workId, tenantId]);
     if (!locked.rows[0]) return null;
     const seq = await client.query('SELECT coalesce(max(sequence_number),0)+1 AS value FROM sub_work_items WHERE work_item_id=$1 AND tenant_id=$2', [workId, tenantId]);
+    const input = { ...payload, ...subWorkBillingDates(payload) };
     const exchangeRates = await lockSubWorkRates({}, input);
     const result = await client.query(`INSERT INTO sub_work_items
       (id,tenant_id,work_item_id,sequence_number,name,description,responsible_user_id,responsible,contributors,status,
@@ -281,11 +283,12 @@ const SUB_MUTABLE = new Map([
   ['invoiceDate','invoice_date'],['invoicePaymentDeadline','invoice_payment_deadline'],['paidAmount','paid_amount'],['paidAt','paid_at']
 ]);
 
-async function updateSubWork(tenantId, subWorkId, actorId, input, onChange) {
+async function updateSubWork(tenantId, subWorkId, actorId, payload, onChange) {
   return withTransaction(async (client) => {
     const found = await client.query('SELECT * FROM sub_work_items WHERE id=$1 AND tenant_id=$2 AND archived_at IS NULL FOR UPDATE', [subWorkId, tenantId]);
     const previous = subWork(found.rows[0]);
     if (!previous) return null;
+    const input = { ...payload, ...subWorkBillingDates(payload, previous) };
     const exchangeRates = await lockSubWorkRates(previous, { ...previous, ...input });
     const sets = []; const params = [subWorkId, tenantId];
     for (const [key, column] of SUB_MUTABLE) if (Object.hasOwn(input, key)) {

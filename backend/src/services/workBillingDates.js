@@ -15,12 +15,19 @@ function paymentDue(completion, paymentDays) {
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
 }
 
+function subWorkBillingDates(input, existing = {}, now = new Date()) {
+  const { status } = input;
+  if (status === existing.status || (status !== 'invoiced' && status !== 'paid')) return {};
+  const field = statusDate[status];
+  const value = Object.hasOwn(input, field) ? input[field] : existing[field];
+  return value ? {} : { [field]: new Date(day(now)) };
+}
+
 function workBillingDates(input, existing = {}, now = new Date()) {
-  const dates = {};
-  const field = Object.hasOwn(statusDate, input.status) ? statusDate[input.status] : null;
+  const dates = subWorkBillingDates(input, existing, now);
   const value = (key) => Object.hasOwn(input, key) ? input[key] : existing[key];
-  if (field && input.status !== existing.status && !value(field)) {
-    dates[field] = new Date(day(now));
+  if (input.status === 'completed_billable' && input.status !== existing.status && !value('completionDate')) {
+    dates.completionDate = new Date(day(now));
   }
 
   const previousCompletion = day(existing.completionDate);
@@ -43,4 +50,4 @@ function workBillingDates(input, existing = {}, now = new Date()) {
   return dates;
 }
 
-module.exports = { workBillingDates };
+module.exports = { workBillingDates, subWorkBillingDates };

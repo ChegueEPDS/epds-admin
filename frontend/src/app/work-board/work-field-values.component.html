@@ -38,7 +38,7 @@
           @case ('amount') {
             <div class="amount">
               <mat-form-field appearance="outline"><mat-label>{{ field.label }}</mat-label>
-                <input matInput type="number" step="0.01" [required]="field.required" [ngModel]="amount(field).amount" (ngModelChange)="setAmount(field, $event)" [ngModelOptions]="standalone">
+                <input matInput appGroupedAmount allowNegative [required]="field.required" [ngModel]="amount(field).amount" (ngModelChange)="setAmount(field, $event)" [ngModelOptions]="standalone">
               </mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Currency' | uiText }}</mat-label>
                 <input matInput maxlength="3" [attr.aria-label]="field.label + ' currency'" [disabled]="amount(field).amount === undefined" [ngModel]="amount(field).currency" (ngModelChange)="setCurrency(field, $event)" [ngModelOptions]="standalone">

@@ -330,11 +330,6 @@ app-work-board .documents-header { display: flex; align-items: center; justify-c
 app-work-board .documents-header h3 { margin: 0; font-size: 16px; }
 app-work-board .documents-header p { margin: 2px 0 0; color: var(--brand-muted); font-size: 11px; }
 app-work-board .documents-header > span { color: var(--brand-muted); font-size: 11px; font-weight: 800; white-space: nowrap; }
-app-work-board .document-upload { display: grid; grid-template-columns: 190px minmax(220px, 1fr) auto; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--brand-panel) 86%, var(--brand-border)); }
-app-work-board .document-upload.has-custom-name { grid-template-columns: 190px minmax(190px, .8fr) minmax(220px, 1fr) auto; }
-app-work-board .document-upload .mat-mdc-form-field { --mat-form-field-container-height: 42px; --mat-form-field-container-vertical-padding: 9px; }
-app-work-board .document-upload .file-picker { min-width: 0; height: 42px; justify-content: flex-start; }
-app-work-board .document-upload .file-picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 app-work-board .documents-table-wrap { overflow-x: auto; border: 1px solid var(--brand-border); border-radius: 8px; }
 app-work-board .documents-table { width: 100%; min-width: 850px; border-collapse: collapse; font-size: 11px; }
 app-work-board .documents-table th { padding: 7px 9px; text-align: left; color: var(--brand-muted); background: color-mix(in srgb, var(--brand-panel) 88%, var(--brand-border)); border-bottom: 1px solid var(--brand-border); font-size: 8px; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
@@ -380,7 +375,6 @@ app-work-board .work-detail-sheet .detail-header { position: sticky; top: 74px; 
   app-work-board .record-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   app-work-board .record-overview > div:nth-child(3n) { border-right: 0; }
   app-work-board .grouped-editor:not(.nested) > .form-group:first-child .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  app-work-board .document-upload { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {
@@ -398,7 +392,6 @@ app-work-board .work-detail-sheet .detail-header { position: sticky; top: 74px; 
   app-work-board .grouped-editor:not(.nested),
   app-work-board .grouped-editor:not(.nested) > .form-group:first-child .form-grid,
   app-work-board .grouped-editor:not(.nested) > .form-group:not(:first-child) .form-grid { grid-template-columns: 1fr; }
-  app-work-board .document-upload { grid-template-columns: 1fr; }
   app-work-board .documents-header { align-items: flex-start; }
   app-work-board .work-detail-sheet .detail-header { position: static; }
   app-work-board .inline-subworks-head,

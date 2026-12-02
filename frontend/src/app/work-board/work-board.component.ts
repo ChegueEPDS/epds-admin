@@ -1,3 +1,4 @@
+import { GroupedAmountDirective } from './grouped-amount.directive';
 import { UiLanguageService } from '../i18n/ui-language.service';
 import { UiTextPipe } from '../i18n/ui-text.pipe';
 import { WorkNextActionsComponent } from './work-next-actions.component';
@@ -11,7 +12,7 @@ import { distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -48,7 +49,7 @@ type SubWorkForm = {
 @Component({
   selector: 'app-work-board',
   standalone: true,
-  imports: [UiTextPipe, CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDatepickerModule, MatDialogModule, MatNativeDateModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSnackBarModule, MatSortModule, WorkFieldValuesComponent, WorkLayoutListComponent, WorkMoneyComponent, WorkRateInfoComponent, WorkNextActionsComponent],
+  imports: [GroupedAmountDirective, UiTextPipe, CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDatepickerModule, MatDialogModule, MatNativeDateModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSnackBarModule, MatSortModule, WorkFieldValuesComponent, WorkLayoutListComponent, WorkMoneyComponent, WorkRateInfoComponent, WorkNextActionsComponent],
   templateUrl: './work-board.component.html',
   styleUrl: './work-board.component.scss'
 })
@@ -102,6 +103,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   projectSizeGrouping = false;
   addServiceTypeCodeToWorkNumber = false;
   reportForm: WorkReporting = {};
+  orderAcceptanceDate: Date | null = null;
   readonly projectSizes = PROJECT_SIZES;
   readonly reportPaymentStatuses = REPORT_PAYMENT_STATUSES;
   readonly catalogDefinitions = WORK_CATALOGS;
@@ -124,15 +126,16 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   readonly workCurrencies = ['HUF', 'EUR', 'USD', 'AED'];
   documents: WorkDocument[] = [];
   private documentsRequestId = 0;
-  certificateFile: File | null = null;
-  certificateSelection: File | null = null;
-  certificateDragging = false;
+  pendingDocuments: Partial<Record<'offer' | 'performance_certificate', File>> = {};
+  private offerUploadPending = false;
+  uploadSelection: File | null = null;
+  uploadDragging = false;
   documentsLoading = false;
   certificatePreviewLoading = false;
   documentUploading = false;
   documentCategory = 'offer';
   documentCustomName = '';
-  selectedDocumentFile: File | null = null;
+  private documentUploadDialog?: MatDialogRef<unknown>;
   readonly documentCategories = [
     { value: 'offer', label: 'Ajánlat' }, { value: 'contract_draft', label: 'Szerződéstervezet' },
     { value: 'contract', label: 'Szerződés' }, { value: 'order', label: 'Megrendelés' },
@@ -498,14 +501,15 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     }
   }
   startCreateWork(): void {
-    this.certificateFile = null;
+    this.pendingDocuments = {};
     this.workForm = this.emptyWorkForm(); this.fieldChanges = {}; this.fieldFiles = {};
     this.reportForm = {};
+    this.orderAcceptanceDate = null;
     this.editingWork = false; this.detailView = false; this.showWorkForm = true;
   }
   startEditWork(): void {
     if (!this.selectedWork) return;
-    this.certificateFile = null;
+    this.pendingDocuments = {};
     const w = this.selectedWork;
     this.workForm = {
       contributors: [...w.contributors], name: w.name, clientId: w.clientId || '', responsibleUserId: w.responsibleUserId || '', status: w.status, deadline: this.dateValue(w.deadline), description: w.description,
@@ -518,9 +522,10 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     this.fieldChanges = {};
     this.fieldFiles = {};
     this.reportForm = structuredClone(w.reporting || {});
+    this.orderAcceptanceDate = this.billingFormDate(this.reportForm.contractDate ?? null);
     this.editingWork = true; this.showWorkForm = true;
   }
-  changeWorkStatus(status: WorkStatus): void {
+  changeWorkStatus(status: WorkStatus, uploadTemplate: TemplateRef<unknown>): void {
     const form = this.workForm;
     if (status === form.status) return;
     const existing = this.editingWork ? this.selectedWork : null;
@@ -535,6 +540,10 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     if (status === 'paid') form.paidAt ||= today;
     else if (form.status === 'paid' && !existing?.paidAt) form.paidAt = null;
     form.status = status;
+    if (status === 'offer') {
+      form.offerDate ??= today;
+      void this.promptOfferUpload(form.offerDate, uploadTemplate, true);
+    }
   }
 
   changeWorkBillingInputs(completion: Date | null, days: number): void {
@@ -549,29 +558,59 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     form.paymentDeadlineDays = days;
   }
 
+  async promptOfferUpload(date: Date | null, template: TemplateRef<unknown>, statusChanged = false): Promise<void> {
+    if (!date || !Number.isFinite(date.getTime()) || this.offerUploadPending || this.saving) return;
+    if (!statusChanged && this.pendingDocuments.offer) return;
+
+    const form = this.workForm;
+    const workId = this.editingWork ? this.selectedWork?.id : undefined;
+    this.offerUploadPending = true;
+    try {
+      if (!statusChanged && workId) {
+        const documents = await firstValueFrom(this.board.listDocuments(workId));
+        if (documents.some((document) => document.category === 'offer')) return;
+      }
+      if (this.destroyed || this.workForm !== form || !this.showWorkForm || this.saving) return;
+      const file = await this.selectWorkAttachment(template, 'Upload offer');
+      if (file && this.workForm === form && this.showWorkForm) this.pendingDocuments.offer = file;
+    } catch (error: any) {
+      this.error(error, 'Documents could not be loaded.');
+    } finally {
+      this.offerUploadPending = false;
+    }
+  }
+
   async changeCertificateSigned(signed: boolean, template: TemplateRef<unknown>): Promise<void> {
     this.workForm.performanceCertificate = signed;
     if (!signed) {
-      this.certificateFile = null;
+      delete this.pendingDocuments.performance_certificate;
       return;
     }
 
-    this.certificateSelection = null;
-    this.certificateDragging = false;
     const form = this.workForm;
-    const file = await firstValueFrom(this.dialog.open<unknown, unknown, File>(template, {
-      width: '520px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'certificate-upload-title'
-    }).afterClosed());
+    const file = await this.selectWorkAttachment(template, 'Upload performance certificate');
     if (this.workForm === form && this.showWorkForm) {
-      this.certificateFile = file ?? null;
+      if (file) this.pendingDocuments.performance_certificate = file;
       form.performanceCertificate = Boolean(file);
     }
   }
 
-  dropCertificate(event: DragEvent, input: HTMLInputElement): File | null {
+  private selectWorkAttachment(template: TemplateRef<unknown>, title: string): Promise<File | undefined> {
+    this.uploadSelection = null;
+    this.uploadDragging = false;
+    return firstValueFrom(this.dialog.open<unknown, { title: string }, File>(template, {
+      data: { title }, width: '520px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'work-upload-title'
+    }).afterClosed());
+  }
+
+  dropUploadFile(event: DragEvent, input: HTMLInputElement): void {
     event.preventDefault();
+    this.uploadDragging = false;
+    if (this.documentUploading) return;
+    const file = event.dataTransfer?.files[0];
+    if (!file) return;
     input.value = '';
-    return event.dataTransfer?.files[0] ?? null;
+    this.uploadSelection = file;
   }
 
   get performanceCertificateDocument(): WorkDocument | undefined {
@@ -598,7 +637,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       const ids = new Set(active.map((field) => field.id));
       const files = Object.fromEntries(Object.entries(this.fieldFiles).filter(([id]) => ids.has(id)));
       const reporting: WorkReporting = {
-        contractDate: this.reportForm.contractDate,
+        contractDate: this.billingDay(this.orderAcceptanceDate),
         ...(this.projectSizeGrouping ? { projectSize: this.reportForm.projectSize } : {})
       };
       const { completionDate, invoiceDate, invoicePaymentDeadline, paidAt, ...workData } = this.workForm;
@@ -616,22 +655,24 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       const saved = this.editingWork && this.selectedWork
         ? await firstValueFrom(this.board.updateWork(this.selectedWork.id, payload, files))
         : await firstValueFrom(this.board.createWork(payload, files));
-      const certificateFile = this.certificateFile;
-      if (certificateFile) {
-        try {
-          await firstValueFrom(this.board.uploadDocument(saved.id, certificateFile, 'performance_certificate'));
-        } catch (error: any) {
-          this.documents = this.documents.filter((document) => document.workItemId === saved.id);
-          this.selectedWork = saved;
-          this.detailView = true;
-          this.startEditWork();
-          this.certificateFile = certificateFile;
-          void this.loadDocuments(saved.id);
-          this.error(error, 'Document could not be uploaded.');
-          return;
+      const pendingDocuments = this.pendingDocuments;
+      try {
+        for (const category of ['offer', 'performance_certificate'] as const) {
+          const file = pendingDocuments[category];
+          if (!file) continue;
+          await firstValueFrom(this.board.uploadDocument(saved.id, file, category));
+          delete pendingDocuments[category];
         }
+      } catch (error: any) {
+        this.documents = this.documents.filter((document) => document.workItemId === saved.id);
+        this.selectedWork = saved;
+        this.detailView = true;
+        this.startEditWork();
+        this.pendingDocuments = pendingDocuments;
+        void this.loadDocuments(saved.id);
+        this.error(error, 'Document could not be uploaded.');
+        return;
       }
-      this.certificateFile = null;
       this.showWorkForm = false;
       await this.load(saved.id);
       this.documents = this.documents.filter((document) => document.workItemId === saved.id);
@@ -673,6 +714,14 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     if (!this.selectedWork?.totalAmount) { this.subWorkForm.percentage = 0; return; }
     this.subWorkForm.percentage = Math.round((Number(this.subWorkForm.amount || 0) / this.selectedWork.totalAmount) * 10000) / 100;
   }
+  changeSubWorkStatus(status: WorkStatus): void {
+    const form = this.subWorkForm;
+    if (form.status === status) return;
+    if (status === 'invoiced') form.invoiceDate ??= this.localDate(this.today());
+    if (status === 'paid') form.paidAt ??= this.localDate(this.today());
+    form.status = status;
+  }
+
   async saveSubWork(): Promise<void> {
     if (!this.selectedWork || !this.subWorkForm.name.trim()) return this.notice('Sub-work name is required.');
     this.saving = true;
@@ -705,19 +754,39 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       if (requestId === this.documentsRequestId) this.documentsLoading = false;
     }
   }
-  chooseDocument(input: HTMLInputElement): void {
-    this.selectedDocumentFile = input.files?.[0] || null;
+  openDocumentUpload(template: TemplateRef<unknown>): void {
+    if (!this.selectedWork || this.documentUploadDialog) return;
+    this.uploadSelection = null;
+    this.uploadDragging = false;
+    this.documentCategory = 'offer';
+    this.documentCustomName = '';
+    const dialog = this.dialog.open(template, {
+      data: { workId: this.selectedWork.id, title: 'Add file' }, width: '520px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'work-upload-title'
+    });
+    this.documentUploadDialog = dialog;
+    dialog.afterClosed().subscribe(() => { this.documentUploadDialog = undefined; });
   }
-  async uploadDocument(input: HTMLInputElement): Promise<void> {
-    if (!this.selectedWork || !this.selectedDocumentFile) return this.notice('Select a file to upload.');
-    if (this.documentCategory === 'other' && !this.documentCustomName.trim()) return this.notice('Enter a custom document name.');
+
+  async uploadDocument(workId: string): Promise<void> {
+    const dialog = this.documentUploadDialog;
+    const file = this.uploadSelection;
+    if (!dialog || !file || this.documentUploading) return;
+    const customName = this.documentCustomName.trim();
+    if (this.documentCategory === 'other' && !customName) return;
+
     this.documentUploading = true;
+    dialog.disableClose = true;
     try {
-      await firstValueFrom(this.board.uploadDocument(this.selectedWork.id, this.selectedDocumentFile, this.documentCategory, this.documentCustomName.trim()));
-      this.selectedDocumentFile = null; this.documentCustomName = ''; input.value = '';
-      await this.loadDocuments(); this.notice('Document uploaded.');
-    } catch (error: any) { this.error(error, 'Document could not be uploaded.'); }
-    finally { this.documentUploading = false; }
+      await firstValueFrom(this.board.uploadDocument(workId, file, this.documentCategory, customName));
+      dialog.close();
+      if (this.selectedWork?.id === workId && this.detailView) await this.loadDocuments(workId);
+      this.notice('Document uploaded.');
+    } catch (error: any) {
+      this.error(error, 'Document could not be uploaded.');
+    } finally {
+      this.documentUploading = false;
+      dialog.disableClose = false;
+    }
   }
   async downloadDocument(document: WorkDocument): Promise<void> {
     try {

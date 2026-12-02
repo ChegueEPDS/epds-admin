@@ -13,6 +13,12 @@
   padding-block: 4px 12px;
 }
 
+.document-upload-fields {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
 .certificate-drop-zone {
   display: grid;
   justify-items: center;

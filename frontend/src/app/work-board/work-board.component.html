@@ -105,27 +105,52 @@
     </dl>
   </ng-template>
 
-  <ng-template #certificateUpload>
-    <h2 mat-dialog-title id="certificate-upload-title">{{ 'Upload performance certificate' | uiText }}</h2>
+  <ng-template #workUpload let-upload>
+    <h2 mat-dialog-title id="work-upload-title">{{ upload.title | uiText }}</h2>
     <mat-dialog-content class="certificate-upload-content">
-      <div #certificateDropZone class="certificate-drop-zone" [class.dragging]="certificateDragging"
-        (dragover)="$event.preventDefault(); certificateDragging = true"
-        (dragleave)="certificateDragging = certificateDropZone.contains($any($event.relatedTarget))"
-        (drop)="certificateDragging = false; certificateSelection = dropCertificate($event, certificateInput)">
-        <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ certificateSelection ? 'task' : 'upload_file' }}</mat-icon>
-        @if (certificateSelection) {
-          <strong class="certificate-file-name" aria-live="polite">{{ certificateSelection.name }}</strong>
+      @if (upload.workId) {
+        <div class="document-upload-fields">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'Document type' | uiText }}</mat-label>
+            <mat-select [(ngModel)]="documentCategory" [disabled]="documentUploading">
+              @for (category of documentCategories; track category.value) {
+                <mat-option [value]="category.value">{{ category.label | uiText }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          @if (documentCategory === 'other') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Custom document name' | uiText }}</mat-label>
+              <input matInput [(ngModel)]="documentCustomName" [disabled]="documentUploading" required>
+            </mat-form-field>
+          }
+        </div>
+      }
+      <div #certificateDropZone class="certificate-drop-zone" [class.dragging]="uploadDragging"
+        (dragover)="$event.preventDefault(); uploadDragging = !documentUploading"
+        (dragleave)="uploadDragging = certificateDropZone.contains($any($event.relatedTarget))"
+        (drop)="dropUploadFile($event, certificateInput)">
+        <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ uploadSelection ? 'task' : 'upload_file' }}</mat-icon>
+        @if (uploadSelection) {
+          <strong class="certificate-file-name" aria-live="polite">{{ uploadSelection.name }}</strong>
         } @else {
           <span>{{ 'Drag and drop a file here, or browse to select it.' | uiText }}</span>
         }
-        <input #certificateInput type="file" hidden (change)="certificateSelection = certificateInput.files?.[0] ?? null">
-        <button mat-stroked-button type="button" (click)="certificateInput.click()">{{ (certificateSelection ? 'Change file' : 'Browse files') | uiText }}</button>
+        <input #certificateInput type="file" hidden (change)="uploadSelection = certificateInput.files?.[0] ?? null">
+        <button mat-stroked-button type="button" [disabled]="documentUploading" (click)="certificateInput.click()">{{ (uploadSelection ? 'Change file' : 'Browse files') | uiText }}</button>
       </div>
     </mat-dialog-content>
     <mat-dialog-actions align="end" class="certificate-upload-actions">
-      <button mat-button type="button" mat-dialog-close>{{ 'Cancel' | uiText }}</button>
-      <button mat-flat-button color="primary" type="button" [mat-dialog-close]="certificateSelection"
-        [disabled]="!certificateSelection">{{ 'Attach' | uiText }}</button>
+      <button mat-button type="button" mat-dialog-close [disabled]="documentUploading">{{ 'Cancel' | uiText }}</button>
+      @if (upload.workId) {
+        <button mat-flat-button color="primary" type="button" (click)="uploadDocument(upload.workId)"
+          [disabled]="documentUploading || !uploadSelection || (documentCategory === 'other' && !documentCustomName.trim())">
+          {{ (documentUploading ? 'Uploading…' : 'Upload') | uiText }}
+        </button>
+      } @else {
+        <button mat-flat-button color="primary" type="button" [mat-dialog-close]="uploadSelection"
+          [disabled]="!uploadSelection">{{ 'Attach' | uiText }}</button>
+      }
     </mat-dialog-actions>
   </ng-template>
 
@@ -153,7 +178,6 @@
               <mat-option [value]="entry.id" [disabled]="entry.archived || (requiresCode && !entry.code)">{{ workCatalogLabel(entry) }}{{ entry.archived ? (' (archived)' | uiText) : '' }}</mat-option>
             }
           </mat-select>
-          @if (requiresCode) { <mat-hint>{{ 'The service type code becomes the work number prefix.' | uiText }}</mat-hint> }
         </mat-form-field>
       }
     }
@@ -194,7 +218,7 @@
               </mat-form-field>
             }
             @case ('status') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Status' | uiText }}</mat-label><mat-select name="workStatus" [ngModel]="workForm.status" (ngModelChange)="changeWorkStatus($event)"><mat-option *ngFor="let status of statuses" [value]="status.value">{{ status.label | uiText }}</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Status' | uiText }}</mat-label><mat-select name="workStatus" [ngModel]="workForm.status" (ngModelChange)="changeWorkStatus($event, workUpload)"><mat-option *ngFor="let status of statuses" [value]="status.value">{{ status.label | uiText }}</mat-option></mat-select></mat-form-field>
             }
             @case ('projectSize') {
               @if (projectSizeGrouping) {
@@ -221,13 +245,14 @@
         @for (item of orderedFields('offer'); track item.id) {
           @switch (item.id) {
             @case ('totalAmount') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Total value' | uiText }}</mat-label><input matInput type="number" min="0" name="workTotal" [(ngModel)]="workForm.totalAmount"></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Total value' | uiText }}</mat-label><input matInput appGroupedAmount name="workTotal" [(ngModel)]="workForm.totalAmount"></mat-form-field>
             }
             @case ('contractDate') {
               @if (reportingEnabled) {
                 <mat-form-field appearance="outline"><mat-label>{{ 'Order acceptance date' | uiText }}</mat-label>
-                  <input matInput type="date" name="orderAcceptanceDate" [(ngModel)]="reportForm.contractDate">
-                  <mat-hint>{{ 'Defaults to the day the work becomes active.' | uiText }}</mat-hint>
+                  <input matInput name="orderAcceptanceDate" [(ngModel)]="orderAcceptanceDate" [matDatepicker]="orderAcceptancePicker">
+                  <mat-datepicker-toggle matIconSuffix [for]="orderAcceptancePicker"></mat-datepicker-toggle>
+                  <mat-datepicker #orderAcceptancePicker></mat-datepicker>
                 </mat-form-field>
               }
             }
@@ -248,7 +273,8 @@
               </mat-form-field>
             }
             @case ('offerDate') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Offer date' | uiText }}</mat-label><input matInput name="workOfferDate" [(ngModel)]="workForm.offerDate" [matDatepicker]="workOfferDatePicker"><mat-datepicker-toggle matIconSuffix [for]="workOfferDatePicker"></mat-datepicker-toggle><mat-datepicker #workOfferDatePicker></mat-datepicker></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Offer date' | uiText }}</mat-label><input matInput name="workOfferDate" [(ngModel)]="workForm.offerDate" (dateChange)="promptOfferUpload($event.value, workUpload)" [matDatepicker]="workOfferDatePicker"><mat-datepicker-toggle matIconSuffix [for]="workOfferDatePicker"></mat-datepicker-toggle><mat-datepicker #workOfferDatePicker></mat-datepicker></mat-form-field>
+              @if (pendingDocuments.offer; as offer) { <span class="certificate-file-name">{{ offer.name }}</span> }
             }
             @case ('deadline') {
               <mat-form-field appearance="outline"><mat-label>{{ 'Deadline' | uiText }}</mat-label><input matInput name="workDeadline" [(ngModel)]="workForm.deadline" [matDatepicker]="workDeadlinePicker"><mat-datepicker-toggle matIconSuffix [for]="workDeadlinePicker"></mat-datepicker-toggle><mat-datepicker #workDeadlinePicker></mat-datepicker></mat-form-field>
@@ -267,7 +293,7 @@
         @for (item of orderedFields('execution'); track item.id) {
           @switch (item.id) {
             @case ('cost') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Cost' | uiText }}</mat-label><input matInput type="number" min="0" name="workCost" [(ngModel)]="workForm.costAmount"><span matTextSuffix>{{ workForm.currency }}</span></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Cost' | uiText }}</mat-label><input matInput appGroupedAmount name="workCost" [(ngModel)]="workForm.costAmount"><span matTextSuffix>{{ workForm.currency }}</span></mat-form-field>
             }
             @case ('subcontractor') {
               <mat-form-field appearance="outline"><mat-label>{{ 'Subcontractor' | uiText }}</mat-label><input matInput name="workSubcontractor" [(ngModel)]="workForm.subcontractor"></mat-form-field>
@@ -286,18 +312,18 @@
         @for (item of orderedFields('reporting'); track item.id) {
           @switch (item.id) {
             @case ('backup') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Backup' | uiText }}</mat-label><input matInput [value]="backupLabel(workForm.contributors)" readonly></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Backup' | uiText }}</mat-label><input matInput [value]="backupLabel(workForm.contributors)" disabled></mat-form-field>
             }
             @case ('nextAction') {}
             @case ('actionDue') {}
             @case ('paymentStatus') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Payment status' | uiText }}</mat-label><input matInput [value]="reportPaymentLabel(reportForm.paymentStatus)" readonly></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Payment status' | uiText }}</mat-label><input matInput [value]="reportPaymentLabel(reportForm.paymentStatus)" disabled></mat-form-field>
             }
             @case ('invoiced') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Invoiced amount' | uiText }}</mat-label><input matInput [value]="formatMoney(reportForm.invoicedAmount ?? 0, workForm.currency)" readonly></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Invoiced amount' | uiText }}</mat-label><input matInput [value]="formatMoney(reportForm.invoicedAmount ?? 0, workForm.currency)" disabled></mat-form-field>
             }
             @case ('paid') {
-              <mat-form-field appearance="outline"><mat-label>{{ 'Paid amount' | uiText }}</mat-label><input matInput [value]="formatMoney(reportForm.paidAmount ?? 0, workForm.currency)" readonly></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Paid amount' | uiText }}</mat-label><input matInput [value]="formatMoney(reportForm.paidAmount ?? 0, workForm.currency)" disabled></mat-form-field>
             }
             @default { <ng-container *ngTemplateOutlet="customEditor; context: { $implicit: item.id }"/> }
           }
@@ -316,8 +342,8 @@
               <mat-form-field appearance="outline"><mat-label>{{ 'Invoice payment deadline' | uiText }}</mat-label><input matInput name="workInvoiceDeadline" [(ngModel)]="workForm.invoicePaymentDeadline" [matDatepicker]="workInvoiceDeadlinePicker"><mat-datepicker-toggle matIconSuffix [for]="workInvoiceDeadlinePicker"></mat-datepicker-toggle><mat-datepicker #workInvoiceDeadlinePicker></mat-datepicker></mat-form-field>
             }
             @case ('certificate') {
-              <div class="check-row"><mat-checkbox name="performanceCertificate" [ngModel]="workForm.performanceCertificate" (ngModelChange)="changeCertificateSigned($event, certificateUpload)" [disabled]="saving">{{ 'Performance certificate signed' | uiText }}</mat-checkbox></div>
-              @if (certificateFile) { <span class="certificate-file-name">{{ certificateFile.name }}</span> }
+              <div class="check-row"><mat-checkbox name="performanceCertificate" [ngModel]="workForm.performanceCertificate" (ngModelChange)="changeCertificateSigned($event, workUpload)" [disabled]="saving">{{ 'Performance certificate signed' | uiText }}</mat-checkbox></div>
+              @if (pendingDocuments.performance_certificate; as certificate) { <span class="certificate-file-name">{{ certificate.name }}</span> }
             }
             @default { <ng-container *ngTemplateOutlet="customEditor; context: { $implicit: item.id }"/> }
           }
@@ -787,14 +813,14 @@
             <div class="form-grid">
               <mat-form-field appearance="outline"><mat-label>{{ 'Name' | uiText }}</mat-label><input matInput name="subName" [(ngModel)]="subWorkForm.name" required></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Responsible' | uiText }}</mat-label><mat-select name="subResponsible" [(ngModel)]="subWorkForm.responsibleUserId"><mat-option value="">{{ 'No responsible' | uiText }}</mat-option><mat-option *ngFor="let user of tenantUsers" [value]="user.id">{{ user.fullName }}</mat-option></mat-select></mat-form-field>
-              <mat-form-field appearance="outline"><mat-label>{{ 'Status' | uiText }}</mat-label><mat-select name="subStatus" [(ngModel)]="subWorkForm.status"><mat-option *ngFor="let status of statuses" [value]="status.value">{{ status.label | uiText }}</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Status' | uiText }}</mat-label><mat-select name="subStatus" [ngModel]="subWorkForm.status" (ngModelChange)="changeSubWorkStatus($event)"><mat-option *ngFor="let status of statuses" [value]="status.value">{{ status.label | uiText }}</mat-option></mat-select></mat-form-field>
               <mat-form-field appearance="outline" class="wide"><mat-label>{{ 'Description' | uiText }}</mat-label><textarea matInput rows="3" name="subDescription" [(ngModel)]="subWorkForm.description"></textarea></mat-form-field>
             </div>
           </section>
           <section class="form-group" *ngIf="showFrom('offer', subWorkForm.status)">
             <div class="group-heading"><span>02</span><div><h3>{{ 'Schedule and value' | uiText }}</h3></div></div>
             <div class="form-grid">
-              <mat-form-field appearance="outline"><mat-label>{{ 'Amount' | uiText }}</mat-label><input matInput type="number" min="0" name="subAmount" [(ngModel)]="subWorkForm.amount" (ngModelChange)="amountChanged()"><span matTextSuffix>{{ work.currency }}</span></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Amount' | uiText }}</mat-label><input matInput appGroupedAmount name="subAmount" [(ngModel)]="subWorkForm.amount" (ngModelChange)="amountChanged()"><span matTextSuffix>{{ work.currency }}</span></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Of total' | uiText }}</mat-label><input matInput type="number" min="0" name="subPercentage" [(ngModel)]="subWorkForm.percentage" (ngModelChange)="percentageChanged()"><span matTextSuffix>%</span></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Deadline' | uiText }}</mat-label><input matInput name="subDeadline" [(ngModel)]="subWorkForm.deadline" [matDatepicker]="subDeadlinePicker"><mat-datepicker-toggle matIconSuffix [for]="subDeadlinePicker"></mat-datepicker-toggle><mat-datepicker #subDeadlinePicker></mat-datepicker></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Planned hours' | uiText }}</mat-label><input matInput type="number" min="0" name="subHours" [(ngModel)]="subWorkForm.plannedHours"></mat-form-field>
@@ -815,7 +841,7 @@
           <section class="form-group" *ngIf="showFrom('invoice', subWorkForm.status)">
             <div class="group-heading"><span>05</span><div><h3>{{ 'Payment' | uiText }}</h3></div></div>
             <div class="form-grid">
-              <mat-form-field appearance="outline"><mat-label>{{ 'Paid amount' | uiText }}</mat-label><input matInput type="number" min="0" name="subPaid" [(ngModel)]="subWorkForm.paidAmount"><span matTextSuffix>{{ work.currency }}</span></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>{{ 'Paid amount' | uiText }}</mat-label><input matInput appGroupedAmount name="subPaid" [(ngModel)]="subWorkForm.paidAmount"><span matTextSuffix>{{ work.currency }}</span></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>{{ 'Paid at' | uiText }}</mat-label><input matInput name="subPaidAt" [(ngModel)]="subWorkForm.paidAt" [matDatepicker]="subPaidAtPicker"><mat-datepicker-toggle matIconSuffix [for]="subPaidAtPicker"></mat-datepicker-toggle><mat-datepicker #subPaidAtPicker></mat-datepicker></mat-form-field>
             </div>
           </section>
@@ -851,12 +877,10 @@
 
         <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'documents', work: work }"/>
 
-        <div class="document-upload" [class.has-custom-name]="documentCategory === 'other'" *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ 'Document type' | uiText }}</mat-label><mat-select [(ngModel)]="documentCategory"><mat-option *ngFor="let category of documentCategories" [value]="category.value">{{ category.label | uiText }}</mat-option></mat-select></mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic" *ngIf="documentCategory === 'other'"><mat-label>{{ 'Custom document name' | uiText }}</mat-label><input matInput [(ngModel)]="documentCustomName"></mat-form-field>
-          <input #documentFileInput type="file" hidden (change)="chooseDocument(documentFileInput)">
-          <button mat-stroked-button type="button" class="file-picker" (click)="documentFileInput.click()"><mat-icon class="material-symbols-outlined">attach_file</mat-icon><span>{{ selectedDocumentFile?.name || ('Select file' | uiText) }}</span></button>
-          <button mat-flat-button color="primary" type="button" (click)="uploadDocument(documentFileInput)" [disabled]="documentUploading || !selectedDocumentFile"><mat-icon class="material-symbols-outlined">upload</mat-icon>{{ documentUploading ? ('Uploading…' | uiText) : ('Upload' | uiText) }}</button>
+        <div *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')">
+          <button mat-stroked-button type="button" (click)="openDocumentUpload(workUpload)" [disabled]="documentUploading">
+            <mat-icon class="material-symbols-outlined">add</mat-icon>{{ 'Add file' | uiText }}
+          </button>
         </div>
 
         <div class="documents-loading" *ngIf="documentsLoading"><mat-spinner diameter="24"></mat-spinner></div>

@@ -1,3 +1,4 @@
+import { GroupedAmountDirective } from './grouped-amount.directive';
 import { UiTextPipe } from '../i18n/ui-text.pipe';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -11,7 +12,7 @@ import { displayWorkField, isWorkFieldFile, WorkField, WorkFieldAmount, WorkFiel
 @Component({
   selector: 'app-work-field-values',
   host: { '[class.embedded]': 'embedded' },
-  imports: [UiTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, NgTemplateOutlet],
+  imports: [GroupedAmountDirective, UiTextPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, NgTemplateOutlet],
   templateUrl: './work-field-values.component.html',
   styles: [`
     .fields { display: grid; gap: 10px 14px; margin-top: 12px;
