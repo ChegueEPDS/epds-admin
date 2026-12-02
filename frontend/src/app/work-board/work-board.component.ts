@@ -742,8 +742,9 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       const blob = new Blob([body], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const dialog = this.dialog.open(template, {
-        width: '1100px', maxWidth: 'calc(100vw - 24px)', ariaLabelledBy: 'certificate-preview-title',
-        data: { url: this.sanitizer.bypassSecurityTrustResourceUrl(url), blob, name: document.fileName }
+        width: '1100px', maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)',
+        ariaLabelledBy: 'certificate-preview-title',
+        data: { url: this.sanitizer.bypassSecurityTrustResourceUrl(url), name: document.fileName }
       });
       dialog.afterClosed().subscribe(() => URL.revokeObjectURL(url));
     } catch (error) {
@@ -761,7 +762,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       this.saveBlob(blob, file.name);
     } catch (error: any) { this.error(error, 'File could not be downloaded.'); }
   }
-  saveBlob(blob: Blob, name: string): void {
+  private saveBlob(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -777,10 +778,14 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
   documentIcon(document: WorkDocument): string {
-    if (document.contentType === 'application/pdf') return 'picture_as_pdf';
-    if (document.contentType.startsWith('image/')) return 'image';
-    if (/word|document/.test(document.contentType)) return 'description';
-    if (/excel|spreadsheet/.test(document.contentType)) return 'table';
+    const type = document.contentType.toLowerCase();
+    const name = document.fileName.toLowerCase();
+    if (type === 'application/pdf' || /\.pdf$/.test(name)) return 'picture_as_pdf';
+    if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|tiff?|bmp|heic)$/.test(name)) return 'image';
+    if (/excel|spreadsheet|csv/.test(type) || /\.(xlsx?|ods|csv)$/.test(name)) return 'table';
+    if (/word|opendocument.text|rtf|text\/plain/.test(type) || /\.(docx?|odt|rtf|txt)$/.test(name)) return 'description';
+    if (/presentation|powerpoint/.test(type) || /\.(pptx?|odp)$/.test(name)) return 'slideshow';
+    if (/zip|compressed/.test(type) || /\.(zip|7z|rar|gz)$/.test(name)) return 'folder_zip';
     return 'draft';
   }
   cancelForms(): void { this.showWorkForm = false; this.showSubWorkForm = false; this.editingSubWorkId = null; }

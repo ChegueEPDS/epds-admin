@@ -58,9 +58,27 @@
   }
 }
 
+.certificate-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px 8px 24px;
+
+  h2 {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.certificate-preview-content.mat-mdc-dialog-content {
+  max-height: none;
+  padding: 0 24px 16px;
+}
+
 .certificate-preview {
   display: block;
   width: 100%;
-  height: min(60dvh, 900px);
+  height: clamp(0px, calc(100dvh - 110px), 1100px);
   border: 0;
 }

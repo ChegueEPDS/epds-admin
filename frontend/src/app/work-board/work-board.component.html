@@ -127,16 +127,15 @@
   </ng-template>
 
   <ng-template #certificatePreview let-pdf>
-    <h2 mat-dialog-title id="certificate-preview-title">{{ 'Performance Certificate' | uiText }}</h2>
-    <mat-dialog-content>
+    <header class="certificate-preview-header">
+      <h2 mat-dialog-title id="certificate-preview-title">{{ 'Performance Certificate' | uiText }}</h2>
+      <button mat-icon-button type="button" mat-dialog-close [attr.aria-label]="'Close' | uiText">
+        <mat-icon class="material-symbols-outlined" aria-hidden="true">close</mat-icon>
+      </button>
+    </header>
+    <mat-dialog-content class="certificate-preview-content">
       <iframe class="certificate-preview" [src]="pdf.url" [title]="pdf.name"></iframe>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>{{ 'Close' | uiText }}</button>
-      <button mat-flat-button type="button" (click)="saveBlob(pdf.blob, pdf.name)">
-        <mat-icon class="material-symbols-outlined">download</mat-icon>{{ 'Download document' | uiText }}
-      </button>
-    </mat-dialog-actions>
   </ng-template>
 
   <ng-template #catalogEditor let-reference>
@@ -740,7 +739,7 @@
           @if (performanceCertificateDocument; as certificate) {
             <button type="button" class="certificate-download" (click)="previewCertificate(certificate, certificatePreview)" [disabled]="certificatePreviewLoading"
               [title]="certificate.fileName">
-              <mat-icon class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</mat-icon>
+              <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ documentIcon(certificate) }}</mat-icon>
               <span>{{ 'Performance Certificate' | uiText }}</span>
             </button>
           }
