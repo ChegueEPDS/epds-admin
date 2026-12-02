@@ -29,6 +29,7 @@ export type WorkItem = {
   totalAmount: number; costAmount: number; marginPercent: number; allocatedAmount: number; allocatedPercentage: number;
   remainingAmount: number; paidAmount: number; subcontractor: string; paymentDeadlineDays: number; offerDate: string | null;
   completionDate: string | null; paidAt: string | null; invoiceDate: string | null; invoicePaymentDeadline: string | null; invoiceNumber: string;
+  poNumber?: string;
   contractSigned: boolean; performanceCertificate: boolean; archivedAt: string | null; subWorkCount: number; subWorks: SubWorkItem[];
   createdAt: string; updatedAt: string;
   customFields?: WorkFieldValues; fieldRevision?: number;
@@ -36,7 +37,7 @@ export type WorkItem = {
 
 export type FinanceWorkStatus = 'completed_billable' | 'invoiced' | 'paid';
 export type FinanceWork = Pick<WorkItem, 'id' | 'workNumber' | 'name' | 'customer' | 'currency' |
-  'totalAmount' | 'completionDate' | 'paymentDeadlineDays' | 'invoiceNumber' | 'invoiceDate' | 'invoicePaymentDeadline' | 'paidAt'> & {
+  'totalAmount' | 'completionDate' | 'paymentDeadlineDays' | 'poNumber' | 'invoiceNumber' | 'invoiceDate' | 'invoicePaymentDeadline' | 'paidAt'> & {
   status: FinanceWorkStatus;
   reporting: Pick<WorkReporting, 'invoicedAmount' | 'paidAmount' | 'paymentStatus'>;
   fieldRevision: number;
@@ -209,9 +210,13 @@ export class WorkBoardService {
       this.financeWorksUrl(tenantId), { params: this.listParams(options), withCredentials: true });
   }
 
-  getFinanceWork(tenantId: string, workId: string): Observable<FinanceWork> {
-    return this.http.get<{ work: FinanceWork }>(`${this.financeWorksUrl(tenantId)}/${encodeURIComponent(workId)}`,
-      { withCredentials: true }).pipe(map(({ work }) => work));
+  getFinanceWork(tenantId: string, workId: string) {
+    return this.http.get<{ work: Omit<WorkItem, 'costAmount' | 'marginPercent'> & FinanceWork; layout: WorkFieldSettings }>(
+      this.workUrl(workId, tenantId), { withCredentials: true });
+  }
+
+  private workUrl(workId: string, financeTenantId?: string): string {
+    return `${financeTenantId ? this.financeWorksUrl(financeTenantId) : `${this.baseUrl}/works`}/${encodeURIComponent(workId)}`;
   }
 
   updateFinanceWork(tenantId: string, workId: string, changes: FinanceWorkChanges): Observable<FinanceWork> {
@@ -282,8 +287,8 @@ export class WorkBoardService {
   saveFieldSettings(version: number, change: WorkSettingsChange): Observable<WorkFieldSettings> {
     return this.refreshAfterSave(this.http.put<WorkFieldSettings>(`${this.baseUrl}/custom-fields`, { version, ...change }, { withCredentials: true }));
   }
-  downloadCustomField(workId: string, fieldId: string, archived: boolean): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/works/${workId}/custom-fields/${fieldId}/file`, {
+  downloadCustomField(workId: string, fieldId: string, archived: boolean, financeTenantId?: string): Observable<Blob> {
+    return this.http.get(`${this.workUrl(workId, financeTenantId)}/custom-fields/${encodeURIComponent(fieldId)}/file`, {
       withCredentials: true, responseType: 'blob', params: { includeDeleted: archived }
     });
   }
@@ -315,8 +320,8 @@ export class WorkBoardService {
   archiveSubWork(id: string): Observable<void> {
     return this.refreshAfterSave(this.http.delete<void>(`${this.baseUrl}/sub-works/${id}`, { withCredentials: true }));
   }
-  listDocuments(workId: string): Observable<WorkDocument[]> {
-    return this.http.get<{ documents: WorkDocument[] }>(`${this.baseUrl}/works/${workId}/documents`, { withCredentials: true }).pipe(map((res) => res.documents || []));
+  listDocuments(workId: string, financeTenantId?: string): Observable<WorkDocument[]> {
+    return this.http.get<{ documents: WorkDocument[] }>(`${this.workUrl(workId, financeTenantId)}/documents`, { withCredentials: true }).pipe(map((res) => res.documents || []));
   }
   uploadDocument(workId: string, file: File, category: string, customName = ''): Observable<WorkDocument> {
     const body = new FormData();
@@ -325,8 +330,9 @@ export class WorkBoardService {
     if (customName) body.append('customName', customName);
     return this.refreshAfterSave(this.http.post<{ document: WorkDocument }>(`${this.baseUrl}/works/${workId}/documents`, body, { withCredentials: true })).pipe(map((res) => res.document));
   }
-  downloadDocument(documentId: string) {
-    return this.http.get(`${this.baseUrl}/documents/${documentId}/file`, { responseType: 'blob', observe: 'response', withCredentials: true });
+  downloadDocument(document: WorkDocument, financeTenantId?: string) {
+    const base = financeTenantId ? this.workUrl(document.workItemId, financeTenantId) : this.baseUrl;
+    return this.http.get(`${base}/documents/${encodeURIComponent(document.id)}/file`, { responseType: 'blob', observe: 'response', withCredentials: true });
   }
   deleteDocument(documentId: string): Observable<void> {
     return this.refreshAfterSave(this.http.delete<void>(`${this.baseUrl}/documents/${documentId}`, { withCredentials: true }));

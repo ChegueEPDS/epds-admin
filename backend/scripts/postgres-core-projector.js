@@ -220,6 +220,7 @@ async function projectWorks(client) {
     total_amount: Number(doc.totalAmount || 0), cost_amount: Number(doc.costAmount || 0),
     subcontractor: doc.subcontractor || '', payment_deadline_days: Number(doc.paymentDeadlineDays ?? 30),
     offer_date: date(doc.offerDate), completion_date: date(doc.completionDate), invoice_date: date(doc.invoiceDate), paid_at: date(doc.paidAt),
+    po_number: doc.poNumber || '',
     invoice_payment_deadline: date(doc.invoicePaymentDeadline), invoice_number: doc.invoiceNumber || '',
     contract_signed: Boolean(doc.contractSigned), performance_certificate: Boolean(doc.performanceCertificate),
     archived_at: date(doc.archivedAt), created_by: id(doc.createdBy), updated_by: id(doc.updatedBy), ...stamps(doc)

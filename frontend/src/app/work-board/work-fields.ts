@@ -20,7 +20,7 @@ const requiredWorkFields = new Set(['name', 'status', 'currency']);
 export const WORK_CARD_FIELDS = {
   basic: { name: 'Name', client: 'Client', entityId: 'Entity', serviceTypeId: 'Service type',
     responsible: 'Responsible', status: 'Status', projectSize: 'Project size', description: 'Description' },
-  offer: { totalAmount: 'Total value', currency: 'Currency', offerDate: 'Offer date', contractDate: 'Order acceptance date', deadline: 'Deadline', paymentDays: 'Payment term' },
+  offer: { totalAmount: 'Total value', currency: 'Currency', offerDate: 'Offer date', contractDate: 'Order acceptance date', poNumber: 'PO number', deadline: 'Deadline', paymentDays: 'Payment term' },
   execution: { cost: 'Cost', subcontractor: 'Subcontractor', contract: 'Contract', margin: 'Margin' },
   completion: { completionDate: 'Completion date', paymentDeadline: 'Invoice payment deadline', certificate: 'Performance certificate' },
   invoice: { invoiceNumber: 'Invoice number', invoiceDate: 'Invoice date', paidAt: 'Payment date', paymentDeadline: 'Payment deadline' },

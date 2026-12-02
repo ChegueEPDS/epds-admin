@@ -47,6 +47,7 @@ const WorkItemSchema = new mongoose.Schema(
     invoiceDate: { type: Date },
     paidAt: { type: Date },
     invoicePaymentDeadline: { type: Date },
+    poNumber: { type: String, trim: true, default: '' },
     invoiceNumber: { type: String, trim: true, default: '' },
     contractSigned: { type: Boolean, default: false },
     performanceCertificate: { type: Boolean, default: false },

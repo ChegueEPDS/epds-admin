@@ -2,15 +2,16 @@ import { UiLanguageService } from '../i18n/ui-language.service';
 import { UiTextPipe } from '../i18n/ui-text.pipe';
 import { WorkNextActionsComponent } from './work-next-actions.component';
 import { CommonModule, formatDate, formatNumber } from '@angular/common';
-import { Component, DestroyRef, Input, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, Input, OnDestroy, OnInit, TemplateRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -35,7 +36,7 @@ type WorkForm = {
   name: string; clientId: string; responsibleUserId: string; status: WorkStatus; deadline: Date | null; description: string;
   entityId: string; serviceTypeId: string; contributors: string[];
   currency: string; totalAmount: number; costAmount: number; subcontractor: string; paymentDeadlineDays: number;
-  offerDate: Date | null; completionDate: Date | null; invoiceDate: Date | null; invoicePaymentDeadline: Date | null; invoiceNumber: string;
+  offerDate: Date | null; completionDate: Date | null; invoiceDate: Date | null; invoicePaymentDeadline: Date | null; invoiceNumber: string; poNumber: string;
   contractSigned: boolean; performanceCertificate: boolean; paidAt: Date | null;
 };
 type SubWorkForm = {
@@ -47,7 +48,7 @@ type SubWorkForm = {
 @Component({
   selector: 'app-work-board',
   standalone: true,
-  imports: [UiTextPipe, CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDatepickerModule, MatNativeDateModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSnackBarModule, MatSortModule, WorkFieldValuesComponent, WorkLayoutListComponent, WorkMoneyComponent, WorkRateInfoComponent, WorkNextActionsComponent],
+  imports: [UiTextPipe, CommonModule, FormsModule, MatButtonModule, MatCheckboxModule, MatDatepickerModule, MatDialogModule, MatNativeDateModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, MatSelectModule, MatSnackBarModule, MatSortModule, WorkFieldValuesComponent, WorkLayoutListComponent, WorkMoneyComponent, WorkRateInfoComponent, WorkNextActionsComponent],
   templateUrl: './work-board.component.html',
   styleUrl: './work-board.component.scss'
 })
@@ -80,6 +81,8 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   financeWork: FinanceWork | null = null;
   financeForm: (Required<FinanceWorkChanges> & Pick<FinanceWork, 'reporting'>) | null = null;
   financeError = '';
+  financeDetailLoading = false;
+  private financeDetailRequestId = 0;
   readonly financeStatuses: { value: FinanceWorkStatus; label: string }[] = [
     { value: 'completed_billable', label: 'Teljesítve – számlázható' },
     { value: 'invoiced', label: 'Számlázva' },
@@ -87,6 +90,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   ];
   private destroyed = false;
   private readonly dialog = inject(MatDialog);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   works: WorkItem[] = [];
@@ -119,7 +123,12 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   defaultCurrency = 'HUF';
   readonly workCurrencies = ['HUF', 'EUR', 'USD', 'AED'];
   documents: WorkDocument[] = [];
+  private documentsRequestId = 0;
+  certificateFile: File | null = null;
+  certificateSelection: File | null = null;
+  certificateDragging = false;
   documentsLoading = false;
+  certificatePreviewLoading = false;
   documentUploading = false;
   documentCategory = 'offer';
   documentCustomName = '';
@@ -218,10 +227,12 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     await initialLoad;
     if (!isCurrent()) return;
     try {
-      const work = await firstValueFrom<WorkItem | FinanceWork>(this.financeTenantId
-        ? this.board.getFinanceWork(this.financeTenantId, id)
-        : this.board.getWork(id));
-      if (isCurrent()) this.selectWork(work);
+      if (this.financeTenantId) {
+        await this.openFinanceDetail(id);
+      } else {
+        const work = await firstValueFrom(this.board.getWork(id));
+        if (isCurrent()) this.selectWork(work);
+      }
     } catch (error) {
       if (isCurrent()) this.error(error, 'The work could not be opened.');
     }
@@ -230,6 +241,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.loadRequestId++;
+    this.financeDetailRequestId++;
     if (this.searchTimer) clearTimeout(this.searchTimer);
   }
 
@@ -321,7 +333,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       if (date !== this.billingDay(work[field])) changes[field] = date;
     }
     if (Object.keys(changes).length === 1) {
-      this.backToTable();
+      this.financeForm = null;
       return;
     }
 
@@ -329,8 +341,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     try {
       await firstValueFrom(this.board.updateFinanceWork(this.financeTenantId, work.id, changes));
       if (this.destroyed) return;
-      this.backToTable();
-      await this.load();
+      await Promise.all([this.openFinanceDetail(work.id), this.load()]);
       if (!this.destroyed) this.notice('A pénzügyi adatok mentve.');
     } catch (error: any) {
       if (!this.destroyed) {
@@ -401,24 +412,61 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   }
   pageSizeChanged(): void { this.page = 1; this.expandedWorkIds = new Set<string>(); void this.load(); }
   selectWork(work: WorkItem | FinanceWork): void {
+    if (!('subWorks' in work)) {
+      void this.openFinanceDetail(work.id);
+      return;
+    }
     this.detailView = true;
-    if ('subWorks' in work) {
-      this.selectedWork = work;
-      this.cancelForms();
-      void this.loadDocuments(work.id);
-    } else {
+    this.selectedWork = work;
+    this.documents = [];
+    this.cancelForms();
+    void this.loadDocuments(work.id);
+  }
+
+  private async openFinanceDetail(workId: string): Promise<void> {
+    if (!this.financeTenantId) return;
+    const requestId = ++this.financeDetailRequestId;
+    this.detailView = true;
+    this.financeDetailLoading = true;
+    this.financeForm = null;
+    this.financeWork = null;
+    this.selectedWork = null;
+    this.documents = [];
+    try {
+      const { work, layout } = await firstValueFrom(this.board.getFinanceWork(this.financeTenantId, workId));
+      if (requestId !== this.financeDetailRequestId) return;
       this.financeWork = work;
-      this.financeForm = {
-        status: work.status, fieldRevision: work.fieldRevision, invoiceNumber: work.invoiceNumber,
-        completionDate: this.billingDay(work.completionDate),
-        invoiceDate: this.billingDay(work.invoiceDate),
-        invoicePaymentDeadline: this.billingDay(work.invoicePaymentDeadline)
-          ?? this.paymentDue(this.billingDay(work.completionDate), work.paymentDeadlineDays),
-        paidAt: this.billingDay(work.paidAt),
-        reporting: structuredClone(work.reporting)
-      };
+      this.selectedWork = { ...work, costAmount: 0, marginPercent: 0 };
+      this.customFields = layout.fields;
+      this.hiddenFields = new Set(layout.hiddenFields);
+      this.fieldOrder = layout.fieldOrder;
+      this.catalogs = { entities: layout.entities ?? [], serviceTypes: layout.serviceTypes ?? [] };
+      this.projectSizeGrouping = layout.projectSizeGrouping;
+      this.reportingEnabled = true;
+      void this.loadDocuments(work.id);
+    } catch (error) {
+      if (requestId !== this.financeDetailRequestId) return;
+      this.backToTable();
+      this.error(error, 'The work could not be opened.');
+    } finally {
+      if (requestId === this.financeDetailRequestId) this.financeDetailLoading = false;
     }
   }
+
+  startFinanceEdit(): void {
+    const work = this.financeWork;
+    if (!work) return;
+    this.financeForm = {
+      status: work.status, fieldRevision: work.fieldRevision, invoiceNumber: work.invoiceNumber,
+      completionDate: this.billingDay(work.completionDate),
+      invoiceDate: this.billingDay(work.invoiceDate),
+      invoicePaymentDeadline: this.billingDay(work.invoicePaymentDeadline)
+        ?? this.paymentDue(this.billingDay(work.completionDate), work.paymentDeadlineDays),
+      paidAt: this.billingDay(work.paidAt),
+      reporting: work.reporting
+    };
+  }
+
   toggleWorkExpansion(work: Pick<WorkItem, 'id'>, event?: Event): void {
     event?.stopPropagation();
     const next = new Set(this.expandedWorkIds);
@@ -437,23 +485,34 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     this.cancelForms();
     this.detailView = false;
     this.documents = [];
+    this.financeDetailRequestId++;
+    this.financeDetailLoading = false;
     this.financeWork = null;
     this.financeForm = null;
+    if (this.financeTenantId) {
+      this.selectedWork = null;
+      this.customFields = [];
+      this.hiddenFields = new Set();
+      this.fieldOrder = undefined;
+      this.catalogs = { entities: [], serviceTypes: [] };
+    }
   }
   startCreateWork(): void {
+    this.certificateFile = null;
     this.workForm = this.emptyWorkForm(); this.fieldChanges = {}; this.fieldFiles = {};
     this.reportForm = {};
     this.editingWork = false; this.detailView = false; this.showWorkForm = true;
   }
   startEditWork(): void {
     if (!this.selectedWork) return;
+    this.certificateFile = null;
     const w = this.selectedWork;
     this.workForm = {
       contributors: [...w.contributors], name: w.name, clientId: w.clientId || '', responsibleUserId: w.responsibleUserId || '', status: w.status, deadline: this.dateValue(w.deadline), description: w.description,
       entityId: w.entityId || '', serviceTypeId: w.serviceTypeId || '',
       currency: w.currency, totalAmount: w.totalAmount, costAmount: w.costAmount, subcontractor: w.subcontractor,
       paymentDeadlineDays: w.paymentDeadlineDays, offerDate: this.dateValue(w.offerDate), completionDate: this.billingFormDate(w.completionDate),
-      invoiceDate: this.billingFormDate(w.invoiceDate), invoicePaymentDeadline: this.billingFormDate(w.invoicePaymentDeadline), invoiceNumber: w.invoiceNumber,
+      invoiceDate: this.billingFormDate(w.invoiceDate), invoicePaymentDeadline: this.billingFormDate(w.invoicePaymentDeadline), invoiceNumber: w.invoiceNumber, poNumber: w.poNumber ?? '',
       contractSigned: w.contractSigned, performanceCertificate: w.performanceCertificate, paidAt: this.billingFormDate(w.paidAt)
     };
     this.fieldChanges = {};
@@ -488,6 +547,36 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     }
     form.completionDate = completion;
     form.paymentDeadlineDays = days;
+  }
+
+  async changeCertificateSigned(signed: boolean, template: TemplateRef<unknown>): Promise<void> {
+    this.workForm.performanceCertificate = signed;
+    if (!signed) {
+      this.certificateFile = null;
+      return;
+    }
+
+    this.certificateSelection = null;
+    this.certificateDragging = false;
+    const form = this.workForm;
+    const file = await firstValueFrom(this.dialog.open<unknown, unknown, File>(template, {
+      width: '480px', maxWidth: 'calc(100vw - 32px)', ariaLabelledBy: 'certificate-upload-title'
+    }).afterClosed());
+    if (this.workForm === form && this.showWorkForm) {
+      this.certificateFile = file ?? null;
+      form.performanceCertificate = Boolean(file);
+    }
+  }
+
+  dropCertificate(event: DragEvent, input: HTMLInputElement): File | null {
+    event.preventDefault();
+    input.value = '';
+    return event.dataTransfer?.files[0] ?? null;
+  }
+
+  get performanceCertificateDocument(): WorkDocument | undefined {
+    return this.documents.find((document) =>
+      document.workItemId === this.selectedWork?.id && document.category === 'performance_certificate');
   }
 
   async saveWork(): Promise<void> {
@@ -527,7 +616,29 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       const saved = this.editingWork && this.selectedWork
         ? await firstValueFrom(this.board.updateWork(this.selectedWork.id, payload, files))
         : await firstValueFrom(this.board.createWork(payload, files));
-      this.showWorkForm = false; await this.load(saved.id); this.selectedWork = saved; this.detailView = true; this.notice('Work saved.');
+      const certificateFile = this.certificateFile;
+      if (certificateFile) {
+        try {
+          await firstValueFrom(this.board.uploadDocument(saved.id, certificateFile, 'performance_certificate'));
+        } catch (error: any) {
+          this.documents = this.documents.filter((document) => document.workItemId === saved.id);
+          this.selectedWork = saved;
+          this.detailView = true;
+          this.startEditWork();
+          this.certificateFile = certificateFile;
+          void this.loadDocuments(saved.id);
+          this.error(error, 'Document could not be uploaded.');
+          return;
+        }
+      }
+      this.certificateFile = null;
+      this.showWorkForm = false;
+      await this.load(saved.id);
+      this.documents = this.documents.filter((document) => document.workItemId === saved.id);
+      this.selectedWork = saved;
+      this.detailView = true;
+      await this.loadDocuments(saved.id);
+      this.notice('Work saved.');
     } catch (error: any) { this.error(error, 'Work could not be saved.'); }
     finally { this.saving = false; }
   }
@@ -581,10 +692,18 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   }
   async loadDocuments(workId = this.selectedWork?.id): Promise<void> {
     if (!workId) return;
+    const requestId = ++this.documentsRequestId;
     this.documentsLoading = true;
-    try { this.documents = await firstValueFrom(this.board.listDocuments(workId)); }
-    catch (error: any) { this.error(error, 'Documents could not be loaded.'); }
-    finally { this.documentsLoading = false; }
+    try {
+      const documents = await firstValueFrom(this.board.listDocuments(workId, this.financeTenantId));
+      if (requestId === this.documentsRequestId && this.selectedWork?.id === workId && this.detailView) {
+        this.documents = documents;
+      }
+    } catch (error: any) {
+      if (requestId === this.documentsRequestId) this.error(error, 'Documents could not be loaded.');
+    } finally {
+      if (requestId === this.documentsRequestId) this.documentsLoading = false;
+    }
   }
   chooseDocument(input: HTMLInputElement): void {
     this.selectedDocumentFile = input.files?.[0] || null;
@@ -602,19 +721,47 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   }
   async downloadDocument(document: WorkDocument): Promise<void> {
     try {
-      const response = await firstValueFrom(this.board.downloadDocument(document.id));
+      const response = await firstValueFrom(this.board.downloadDocument(document, this.financeTenantId));
       if (response.body) this.saveBlob(response.body, document.fileName);
     } catch (error: any) { this.error(error, 'Document could not be downloaded.'); }
   }
+  async previewCertificate(document: WorkDocument, template: TemplateRef<unknown>): Promise<void> {
+    if (this.certificatePreviewLoading) return;
+    if (document.contentType !== 'application/pdf' && !/\.pdf$/i.test(document.fileName)) {
+      return this.downloadDocument(document);
+    }
+
+    this.certificatePreviewLoading = true;
+    try {
+      const { body } = await firstValueFrom(this.board.downloadDocument(document, this.financeTenantId));
+      if (this.destroyed || !this.detailView || this.selectedWork?.id !== document.workItemId) return;
+      if (!body || await body.slice(0, 5).text() !== '%PDF-') {
+        this.notice('PDF preview could not be opened.');
+        return;
+      }
+      const blob = new Blob([body], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const dialog = this.dialog.open(template, {
+        width: '1100px', maxWidth: 'calc(100vw - 24px)', ariaLabelledBy: 'certificate-preview-title',
+        data: { url: this.sanitizer.bypassSecurityTrustResourceUrl(url), blob, name: document.fileName }
+      });
+      dialog.afterClosed().subscribe(() => URL.revokeObjectURL(url));
+    } catch (error) {
+      this.error(error, 'PDF preview could not be opened.');
+    } finally {
+      this.certificatePreviewLoading = false;
+    }
+  }
+
   async downloadField(work: WorkItem | null, field: WorkField): Promise<void> {
     const file = work?.customFields?.[field.id];
     if (!work || !isWorkFieldFile(file)) return;
     try {
-      const blob = await firstValueFrom(this.board.downloadCustomField(work.id, field.id, Boolean(work.archivedAt)));
+      const blob = await firstValueFrom(this.board.downloadCustomField(work.id, field.id, Boolean(work.archivedAt), this.financeTenantId));
       this.saveBlob(blob, file.name);
     } catch (error: any) { this.error(error, 'File could not be downloaded.'); }
   }
-  private saveBlob(blob: Blob, name: string): void {
+  saveBlob(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -689,7 +836,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     } catch (error: any) { this.error(error, 'Client could not be saved.'); }
     finally { this.saving = false; }
   }
-  statusLabel(status: WorkStatus): string { return (this.financeTenantId ? this.financeStatuses : this.statuses).find((item) => item.value === status)?.label || status; }
+  statusLabel(status: WorkStatus): string { return (this.financeTenantId && this.financeStatuses.find((item) => item.value === status)?.label) || this.statuses.find((item) => item.value === status)?.label || status; }
   backupLabel(contributors: readonly string[]): string {
     return contributors.map((contributor) =>
       this.tenantUsers.find((user) => user.id === contributor || user.email.toLowerCase() === contributor.toLowerCase())?.fullName
@@ -709,7 +856,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   }
   isFieldVisible(id: string): boolean { return !this.hiddenFields.has(id); }
   get showNextActions(): boolean {
-    return this.auth.canAccessFeature('effortTracking') && (this.isFieldVisible('nextAction') || this.isFieldVisible('actionDue'));
+    return !this.financeTenantId && this.auth.canAccessFeature('effortTracking') && (this.isFieldVisible('nextAction') || this.isFieldVisible('actionDue'));
   }
 
   orderedFields(card: WorkFieldCard, includeServiceType = false): LayoutItem[] {
@@ -748,6 +895,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
       case 'totalAmount': return money(work.totalAmount);
       case 'currency': return work.currency;
       case 'offerDate': return date(work.offerDate);
+      case 'poNumber': return this.showFrom('execution', work.status) ? work.poNumber || null : null;
       case 'contractDate': return date(report?.contractDate);
       case 'deadline': return date(work.deadline);
       case 'paymentDays': return work.paymentDeadlineDays ? work.paymentDeadlineDays + ' days' : null;
@@ -818,7 +966,8 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
         ]
     ].filter(({ id }) => this.isFieldVisible(id))
       .map((column) => ({ ...column, visible: this.tenantColumnVisibility[column.id] ?? true }));
-    const additional = this.financeTenantId ? [] : [...this.additionalColumns.values()]
+    const additional = [...this.additionalColumns.values()]
+      .filter(({ id }) => !this.financeTenantId || id === 'poNumber')
       .filter(({ id }) => this.isFieldVisible(id) && !columns.some((column) => column.id === id)
         && (id !== 'projectSize' || this.projectSizeGrouping))
       .map(({ id, label }) => ({ id, label, visible: false }));
@@ -916,7 +1065,7 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   private dateValue(value: string | null): Date | null { return value ? new Date(value) : null; }
   private notice(message: string): void { this.snackBar.open(this.ui.text(message), this.ui.text('OK'), { duration: 3000 }); }
   private error(error: any, fallback: string): void { this.snackBar.open(this.ui.text(error?.error?.error || fallback), this.ui.text('OK'), { duration: 4500 }); }
-  private emptyWorkForm(): WorkForm { return { name: '', contributors: [], clientId: '', entityId: '', serviceTypeId: '', responsibleUserId: '', status: 'inquiry', deadline: null, description: '', currency: this.defaultCurrency, totalAmount: 0, costAmount: 0, subcontractor: '', paymentDeadlineDays: 30, offerDate: null, completionDate: null, invoiceDate: null, invoicePaymentDeadline: null, invoiceNumber: '', contractSigned: false, performanceCertificate: false, paidAt: null }; }
+  private emptyWorkForm(): WorkForm { return { name: '', contributors: [], clientId: '', entityId: '', serviceTypeId: '', responsibleUserId: '', status: 'inquiry', deadline: null, description: '', currency: this.defaultCurrency, totalAmount: 0, costAmount: 0, subcontractor: '', paymentDeadlineDays: 30, offerDate: null, completionDate: null, invoiceDate: null, invoicePaymentDeadline: null, invoiceNumber: '', poNumber: '', contractSigned: false, performanceCertificate: false, paidAt: null }; }
   private emptySubWorkForm(): SubWorkForm { return { name: '', responsibleUserId: '', status: 'inquiry', deadline: null, description: '', plannedHours: 0, amount: 0, percentage: 0, performanceCertificateRequired: false, performanceCertificateSigned: false, invoiceNumber: '', invoiceDate: null, invoicePaymentDeadline: null, paidAmount: 0, paidAt: null }; }
   private emptyClientForm(): ClientPayload { return { taxNumber: '', name: '', country: 'HU', postalCode: '', city: '', address: '', email: '', phone: '' }; }
 }

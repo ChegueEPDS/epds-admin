@@ -55,6 +55,7 @@ exports.createWork=(req,res)=>run(res,async()=>{if(!clean(req.body?.name))throw 
   const currency = clean(req.body.currency).toUpperCase() || await tenantCurrency.getDefaultCurrency(req.scope.tenantId);
   const w = await workFields.saveValues(req, status, {}, (customFields, selections) => store.createWork(req.scope.tenantId, req.userId, {
     ...req.body, ...selections, ...workBillingDates({ ...req.body, status }), status, currency, customFields, name: clean(req.body.name), customer: client?.name || '',
+    poNumber: String(req.body.poNumber ?? '').trim(),
     responsible: user ? `${user.firstName} ${user.lastName}`.trim() : ''
   }), { currency });
   res.status(201).json({ work: presentWork({ ...w, subWorks: [] }) });
@@ -67,6 +68,7 @@ exports.updateWork=(req,res)=>run(res,async()=>{const input={...req.body};if(Obj
   if (input.fieldRevision !== undefined && input.fieldRevision !== existing.fieldRevision) throw fail('The work changed. Reload and try again.', 409);
   const status = input.status ?? existing.status;
   if (!WORK_STATUSES.includes(status)) throw fail('Invalid work status');
+  if (Object.hasOwn(input, 'poNumber')) input.poNumber = String(input.poNumber ?? '').trim();
   const dates = workBillingDates({ ...input, status }, existing);
   const updated = await workFields.saveValues(req, status, existing, async (customFields, selections) => {
     const result = await store.updateWork(tenantId, existing.id, req.userId, { ...input, ...selections, ...dates, status, customFields }, existing.fieldRevision);
@@ -106,5 +108,5 @@ exports.listDocuments=(req,res)=>run(res,async()=>res.json({documents:(await sto
 exports.uploadDocument=(req,res)=>run(res,async()=>{if(!req.file?.buffer?.length)throw fail('No file provided');const category=String(req.body?.category||'');if(!CATEGORIES.has(category))throw fail('Valid document category is required');const custom=clean(req.body?.customName);if(category==='other'&&!custom)throw fail('Custom document name is required for Other');
   const fileName=safeFile(req.file.originalname),storageKey=`work-documents/${req.scope.tenantId}/${req.params.id}/${crypto.randomUUID()}-${fileName}`;await fileStorage.uploadBuffer(storageKey,req.file.buffer);
   try{const d=await store.createDocument(req.scope.tenantId,req.params.id,req.userId,{category,displayName:category==='other'?custom:LABELS[category],fileName,storageKey,contentType:req.file.mimetype,size:req.file.size,uploadedByName:userName(req.user)});if(!d)throw fail('Work not found',404);res.status(201).json({document:presentDoc(d)});}catch(e){await fileStorage.deleteFile(storageKey).catch(()=>{});throw e;}});
-exports.downloadDocument=(req,res)=>run(res,async()=>{const d=await store.findDocument(req.scope.tenantId,req.params.documentId);if(!d)throw fail('Document not found',404);const dl=await fileStorage.openDownloadStream(d.storageKey,req.headers.range);res.status(dl.partial?206:200);res.setHeader('Content-Type',d.contentType||'application/octet-stream');res.setHeader('Accept-Ranges','bytes');res.setHeader('Content-Length',dl.end-dl.start+1);if(dl.partial)res.setHeader('Content-Range',`bytes ${dl.start}-${dl.end}/${dl.size}`);res.setHeader('Content-Disposition',`attachment; filename="${safeFile(d.fileName)}"`);await pipeline(dl.stream,res);});
+exports.downloadDocument=(req,res)=>run(res,async()=>{const d=await store.findDocument(req.scope.tenantId,req.params.documentId);if(!d||(req.params.id&&d.workItemId!==req.params.id))throw fail('Document not found',404);const dl=await fileStorage.openDownloadStream(d.storageKey,req.headers.range);res.status(dl.partial?206:200);res.setHeader('Content-Type',d.contentType||'application/octet-stream');res.setHeader('Accept-Ranges','bytes');res.setHeader('Content-Length',dl.end-dl.start+1);if(dl.partial)res.setHeader('Content-Range',`bytes ${dl.start}-${dl.end}/${dl.size}`);res.setHeader('Content-Disposition',`attachment; filename="${safeFile(d.fileName)}"`);await pipeline(dl.stream,res);});
 exports.deleteDocument=(req,res)=>run(res,async()=>{const d=await store.deleteDocument(req.scope.tenantId,req.params.documentId);if(!d)throw fail('Document not found',404);await fileStorage.deleteFile(d.storageKey).catch(()=>{});res.status(204).end();});

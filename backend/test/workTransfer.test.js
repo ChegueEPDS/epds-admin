@@ -59,6 +59,20 @@ test('tenant export uses A for ID and supports unchanged, updated and new rows i
   assert.equal(result.rows[1].uploads.length, 1);
 });
 
+test('PO numbers round-trip as text and retain leading zeros', async () => {
+  const work = { ...existing, status: 'to_start', poNumber: '000123' };
+  const { sheet } = await open([work]);
+  const column = columns.findIndex(({ key }) => key === 'poNumber') + 1;
+  const cell = sheet.getCell(2, column);
+  assert.equal(cell.value, '000123');
+  assert.equal(cell.numFmt, '@');
+
+  cell.value = '000124-A';
+  const result = await validate(sheet, [work]);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.rows[0].changes.poNumber, '000124-A');
+});
+
 test('an invalid import workbook reports stale IDs, invalid fields and archived number conflicts in the original cells', async () => {
   const { workbook, sheet } = await open([existing]);
   sheet.getCell('J2').value = 'Unknown status';

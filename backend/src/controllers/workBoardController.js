@@ -134,6 +134,7 @@ function workPayload(body, existing = {}) {
     invoiceDate: billingDate('invoiceDate'),
     paidAt: billingDate('paidAt'),
     invoicePaymentDeadline: billingDate('invoicePaymentDeadline'),
+    poNumber: String(body?.poNumber ?? existing.poNumber ?? '').trim(),
     invoiceNumber: cleanText(body?.invoiceNumber ?? existing.invoiceNumber),
     contractSigned: Boolean(body?.contractSigned ?? existing.contractSigned),
     performanceCertificate: Boolean(body?.performanceCertificate ?? existing.performanceCertificate)
@@ -238,6 +239,7 @@ function presentWork(work, subWorks = []) {
     invoiceDate: work.invoiceDate || null,
     paidAt: work.paidAt || null,
     invoicePaymentDeadline: work.invoicePaymentDeadline || null,
+    poNumber: work.poNumber || '',
     invoiceNumber: work.invoiceNumber || '',
     contractSigned: Boolean(work.contractSigned),
     performanceCertificate: Boolean(work.performanceCertificate),
@@ -537,6 +539,7 @@ exports.archiveSubWork = (req, res) => withErrors(res, async () => {
 });
 
 exports.TERMINAL_STATUSES = TERMINAL_STATUSES;
+exports.presentWork = presentWork;
 exports._test = { normalizeTaxNumber, presentWork, presentSubWork, scopeQuery };
 
 exports.listClients = (req, res) => withErrors(res, async () => {
@@ -612,9 +615,10 @@ exports.uploadDocument = (req, res) => withErrors(res, async () => {
 
 exports.downloadDocument = (req, res) => withErrors(res, async () => {
   if (!mongoose.isValidObjectId(req.params.documentId)) throw httpError('Document not found', 404);
-  const document = await WorkDocument.findOne({ _id: req.params.documentId, ...scopeQuery(req.scope) });
+  const document = await WorkDocument.findOne({ _id: req.params.documentId, ...scopeQuery(req.scope),
+    ...(req.params.id ? { workItemId: req.params.id } : {}) });
   if (!document) throw httpError('Document not found', 404);
-  await scopedWork(document.workItemId, req.scope, { includeArchived: true });
+  await scopedWork(document.workItemId, req.scope, { includeArchived: !req.params.id });
   const download = await fileStorage.openDownloadStream(document.storageKey, req.headers.range);
   res.status(download.partial ? 206 : 200);
   res.setHeader('Content-Type', document.contentType || 'application/octet-stream');

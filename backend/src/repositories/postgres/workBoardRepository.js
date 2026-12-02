@@ -25,6 +25,7 @@ function work(row) {
     totalAmount: Number(row.total_amount), costAmount: Number(row.cost_amount),
     subcontractor: row.subcontractor, paymentDeadlineDays: row.payment_deadline_days,
     offerDate: row.offer_date, completionDate: row.completion_date, invoiceDate: row.invoice_date,
+    poNumber: row.po_number || '',
     invoicePaymentDeadline: row.invoice_payment_deadline, invoiceNumber: row.invoice_number, paidAt: row.paid_at,
     contractSigned: row.contract_signed, performanceCertificate: row.performance_certificate,
     archivedAt: row.archived_at, createdBy: row.created_by, updatedBy: row.updated_by,
@@ -160,8 +161,8 @@ async function insertWork(client, tenantId, actorId, input) {
     (id,tenant_id,year,sequence_number,work_number,name,client_id,customer,responsible_user_id,responsible,
      contributors,status,deadline,description,currency,total_amount,cost_amount,subcontractor,payment_deadline_days,
      offer_date,completion_date,invoice_date,invoice_payment_deadline,invoice_number,contract_signed,
-     performance_certificate,created_by,updated_by,created_at,updated_at,custom_fields,entity_id,service_type_id,reporting,paid_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$27,now(),now(),$28::jsonb,$29,$30,$31::jsonb,$32) RETURNING *`,
+     performance_certificate,created_by,updated_by,created_at,updated_at,custom_fields,entity_id,service_type_id,reporting,paid_at,po_number)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$27,now(),now(),$28::jsonb,$29,$30,$31::jsonb,$32,$33) RETURNING *`,
   [workId, tenantId, year, sequence, workNumber,
     input.name, input.clientId || null, input.customer || '', input.responsibleUserId || null, input.responsible || '',
     JSON.stringify(input.contributors || []), input.status || 'inquiry', input.deadline || null, input.description || '',
@@ -169,7 +170,7 @@ async function insertWork(client, tenantId, actorId, input) {
     Number(input.paymentDeadlineDays ?? 30), input.offerDate || null, input.completionDate || null,
     input.invoiceDate || null, input.invoicePaymentDeadline || null, input.invoiceNumber || '',
     Boolean(input.contractSigned), Boolean(input.performanceCertificate), actorId, JSON.stringify(input.customFields || {}),
-    input.entityId || null, input.serviceTypeId || null, JSON.stringify(input.reporting || {}), input.paidAt || null]);
+    input.entityId || null, input.serviceTypeId || null, JSON.stringify(input.reporting || {}), input.paidAt || null, input.poNumber || '']);
   const saved = work(result.rows[0]);
   if (saved.status === BILLABLE) await enqueuePostgres(client, saved);
   return saved;
@@ -181,6 +182,7 @@ const WORK_MUTABLE = new Map([
   ['responsible','responsible'],['status','status'],['deadline','deadline'],['description','description'],
   ['currency','currency'],['totalAmount','total_amount'],['costAmount','cost_amount'],['subcontractor','subcontractor'],
   ['paymentDeadlineDays','payment_deadline_days'],['offerDate','offer_date'],['completionDate','completion_date'],
+  ['poNumber','po_number'],
   ['invoiceDate','invoice_date'],['invoicePaymentDeadline','invoice_payment_deadline'],['invoiceNumber','invoice_number'],['paidAt','paid_at'],
   ['contractSigned','contract_signed'],['performanceCertificate','performance_certificate']
 ]);
@@ -374,4 +376,4 @@ async function deleteDocument(tenantId, documentId) {
 
 module.exports = { list, listBoardOptions, findWork, createWork, updateWork, insertWork, mapWork: work, archiveWork, restoreWork, createSubWork,
   updateSubWork, archiveSubWork, listClients, findClientByTaxNumber, isClientLinked, saveClient, listUsers,
-  listDocuments, findDocument, createDocument, deleteDocument, work, subWork, document };
+  listSubWorks, listDocuments, findDocument, createDocument, deleteDocument, work, subWork, document };

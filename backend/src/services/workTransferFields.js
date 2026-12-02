@@ -12,7 +12,7 @@ const workId = /^[0-9a-f]{24}$/i;
 const asId = (value) => value == null ? '' : String(value);
 const isBlank = (value) => value == null || (typeof value === 'string' && !value.trim());
 const optionalDefaults = { status: 'inquiry', totalAmount: 0, costAmount: 0, paymentDeadlineDays: 30,
-  contractSigned: false, performanceCertificate: false, contributors: [], description: '', subcontractor: '', invoiceNumber: '' };
+  contractSigned: false, performanceCertificate: false, contributors: [], description: '', subcontractor: '', invoiceNumber: '', poNumber: '' };
 const revisionOf = (work) => new Date(work.updatedAt || 0).toISOString() + '/' + (work.fieldRevision ?? work.__v ?? 0);
 const pathFor = (tenantId, id) => 'work-fields/' + tenantId + '/' + id;
 const money = (value) => Number.isFinite(value) && Math.abs(value) <= 999999999999 &&
@@ -56,7 +56,7 @@ function columnsFor({ config, clients, users, currency }) {
     ['status', 'Status', 'choice', WORK_STATUSES], ['description', 'Description', 'text'],
     ['deadline', 'Deadline', 'date'], ['currency', 'Currency', 'choice', currencies],
     ['totalAmount', 'Total amount', 'money'], ['costAmount', 'Cost', 'money'], ['subcontractor', 'Subcontractor', 'text'],
-    ['paymentDeadlineDays', 'Payment days', 'days'], ['offerDate', 'Offer date', 'date'],
+    ['paymentDeadlineDays', 'Payment days', 'days'], ['offerDate', 'Offer date', 'date'], ['poNumber', 'PO number', 'text'],
     ['completionDate', 'Completion date', 'date'], ['invoiceDate', 'Invoice date', 'date'],
     ['invoicePaymentDeadline', 'Invoice payment deadline', 'date'], ['paidAt', 'Paid at', 'date'],
     ['invoiceNumber', 'Invoice number', 'text'], ['contractSigned', 'Contract signed', 'boolean'],
@@ -76,7 +76,7 @@ function columnsFor({ config, clients, users, currency }) {
     }
   }
   return fields.map(([key, label, type = 'text', options]) => ({
-    key, label, type, options, choices: type === 'boolean' ? ['Yes', 'No'] :
+    key, label, type, options, ...(key === 'poNumber' ? { numFmt: '@' } : {}), choices: type === 'boolean' ? ['Yes', 'No'] :
       Array.isArray(options) ? options : type === 'reference' ? options.choices : undefined
   }));
 }

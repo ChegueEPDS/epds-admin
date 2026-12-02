@@ -13,7 +13,7 @@ const { withJobLease } = require('./scheduledJobLeaseService');
 const cards = { basic: 0, offer: 1, execution: 2, completion: 3, invoice: 4, reporting: 0, documents: 0 };
 const builtInFields = {
   basic: ['name', 'client', 'entityId', 'serviceTypeId', 'responsible', 'status', 'projectSize', 'description'],
-  offer: ['totalAmount', 'currency', 'offerDate', 'contractDate', 'deadline', 'paymentDays'],
+  offer: ['totalAmount', 'currency', 'offerDate', 'contractDate', 'poNumber', 'deadline', 'paymentDays'],
   execution: ['cost', 'subcontractor', 'contract', 'margin'],
   completion: ['completionDate', 'paymentDeadline', 'certificate'],
   invoice: ['invoiceNumber', 'invoiceDate', 'paidAt', 'paymentDeadline'],

@@ -1,4 +1,4 @@
-<section class="board-page" [class.editor-mode]="showWorkForm || financeForm">
+<section class="board-page" [class.editor-mode]="showWorkForm">
   <header class="page-header">
     <div>
       @if (financeTenantId) {
@@ -13,7 +13,7 @@
     </div>
     <div class="page-actions">
       <button mat-stroked-button type="button" *ngIf="showClients || detailView || showWorkForm"
-        (click)="backToTable()" [disabled]="(showClients || !!financeForm) && saving">
+        (click)="backToTable()" [disabled]="saving">
         <mat-icon class="material-symbols-outlined">arrow_back</mat-icon>{{ financeTenantId ? ('Vissza a táblához' | uiText) : ('Back to table' | uiText) }}
       </button>
       @if (showClients && auth.canManageWorkFields()) {
@@ -21,7 +21,7 @@
           <mat-icon class="material-symbols-outlined">sync_alt</mat-icon>{{ 'Import / Export clients' | uiText }}
         </button>
       }
-      <ng-container *ngIf="!showClients && !detailView && !showWorkForm && auth.canEditFeature('workBoard')">
+      <ng-container *ngIf="!financeTenantId && !showClients && !detailView && !showWorkForm && auth.canEditFeature('workBoard')">
         @if (!financeTenantId && auth.canManageWorkFields()) {
           <button mat-stroked-button type="button" (click)="openWorkTransfer()"><mat-icon class="material-symbols-outlined">sync_alt</mat-icon>{{ 'Import / Export' | uiText }}</button>
         }
@@ -99,7 +99,44 @@
           </div>
         }
       }
+      @if (card === 'invoice' && isFieldVisible('poNumber') && work.poNumber) {
+        <div><dt>{{ 'PO number' | uiText }}</dt><dd>{{ work.poNumber }}</dd></div>
+      }
     </dl>
+  </ng-template>
+
+  <ng-template #certificateUpload>
+    <h2 mat-dialog-title id="certificate-upload-title">{{ 'Upload performance certificate' | uiText }}</h2>
+    <mat-dialog-content>
+      <div class="certificate-drop-zone" [class.dragging]="certificateDragging"
+        (dragover)="$event.preventDefault(); certificateDragging = true"
+        (dragleave)="certificateDragging = false"
+        (drop)="certificateDragging = false; certificateSelection = dropCertificate($event, certificateInput)">
+        <mat-icon class="material-symbols-outlined">upload_file</mat-icon>
+        <span>{{ 'Drop the file here' | uiText }}</span>
+        <input #certificateInput type="file" hidden (change)="certificateSelection = certificateInput.files?.[0] ?? null">
+        <button mat-stroked-button type="button" (click)="certificateInput.click()">{{ 'Select file' | uiText }}</button>
+        @if (certificateSelection) { <strong class="certificate-file-name">{{ certificateSelection.name }}</strong> }
+      </div>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" mat-dialog-close>{{ 'Cancel' | uiText }}</button>
+      <button mat-flat-button color="primary" type="button" [mat-dialog-close]="certificateSelection"
+        [disabled]="!certificateSelection">{{ 'Attach' | uiText }}</button>
+    </mat-dialog-actions>
+  </ng-template>
+
+  <ng-template #certificatePreview let-pdf>
+    <h2 mat-dialog-title id="certificate-preview-title">{{ 'Performance Certificate' | uiText }}</h2>
+    <mat-dialog-content>
+      <iframe class="certificate-preview" [src]="pdf.url" [title]="pdf.name"></iframe>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" mat-dialog-close>{{ 'Close' | uiText }}</button>
+      <button mat-flat-button type="button" (click)="saveBlob(pdf.blob, pdf.name)">
+        <mat-icon class="material-symbols-outlined">download</mat-icon>{{ 'Download document' | uiText }}
+      </button>
+    </mat-dialog-actions>
   </ng-template>
 
   <ng-template #catalogEditor let-reference>
@@ -192,6 +229,13 @@
                 </mat-form-field>
               }
             }
+            @case ('poNumber') {
+              @if (showFrom('execution')) {
+                <mat-form-field appearance="outline"><mat-label>{{ 'PO number' | uiText }}</mat-label>
+                  <input matInput name="workPoNumber" [(ngModel)]="workForm.poNumber">
+                </mat-form-field>
+              }
+            }
             @case ('currency') {
               <mat-form-field appearance="outline">
                 <mat-label>{{ 'Currency' | uiText }}</mat-label>
@@ -270,7 +314,8 @@
               <mat-form-field appearance="outline"><mat-label>{{ 'Invoice payment deadline' | uiText }}</mat-label><input matInput name="workInvoiceDeadline" [(ngModel)]="workForm.invoicePaymentDeadline" [matDatepicker]="workInvoiceDeadlinePicker"><mat-datepicker-toggle matIconSuffix [for]="workInvoiceDeadlinePicker"></mat-datepicker-toggle><mat-datepicker #workInvoiceDeadlinePicker></mat-datepicker></mat-form-field>
             }
             @case ('certificate') {
-              <div class="check-row"><mat-checkbox name="performanceCertificate" [(ngModel)]="workForm.performanceCertificate">{{ 'Performance certificate signed' | uiText }}</mat-checkbox></div>
+              <div class="check-row"><mat-checkbox name="performanceCertificate" [ngModel]="workForm.performanceCertificate" (ngModelChange)="changeCertificateSigned($event, certificateUpload)" [disabled]="saving">{{ 'Performance certificate signed' | uiText }}</mat-checkbox></div>
+              @if (certificateFile) { <span class="certificate-file-name">{{ certificateFile.name }}</span> }
             }
             @default { <ng-container *ngTemplateOutlet="customEditor; context: { $implicit: item.id }"/> }
           }
@@ -313,21 +358,17 @@
         </div>
       </section>
     }
-    <div class="sticky-actions"><button mat-button type="button" (click)="cancelWorkEditor()">{{ 'Cancel' | uiText }}</button><button mat-flat-button color="primary" type="submit" [disabled]="saving">{{ 'Save work' | uiText }}</button></div>
+    <div class="sticky-actions"><button mat-button type="button" (click)="cancelWorkEditor()" [disabled]="saving">{{ 'Cancel' | uiText }}</button><button mat-flat-button color="primary" type="submit" [disabled]="saving">{{ 'Save work' | uiText }}</button></div>
   </form>
 
-  @if (financeWork && financeForm; as form) {
+  <ng-template #financeEditor>
+  @if (financeForm; as form) {
     <form class="grouped-editor" #billingForm="ngForm" (ngSubmit)="saveFinanceWork()">
       <section class="form-group">
         <div class="group-heading">
           <span><mat-icon class="material-symbols-outlined">receipt_long</mat-icon></span>
-          <div><h2>{{ financeWork.workNumber }} · {{ financeWork.name }}</h2><p>{{ 'Számlázás és fizetés' | uiText }}</p></div>
+          <div><h2>{{ 'Számlázás és fizetés' | uiText }}</h2></div>
         </div>
-        <dl class="record-overview">
-          <div><dt>{{ 'Ügyfél' | uiText }}</dt><dd>{{ financeWork.customer || '—' }}</dd></div>
-          <div><dt>{{ 'Szerződéses összeg' | uiText }}</dt><dd>{{ formatMoney(financeWork.totalAmount, financeWork.currency) }}</dd></div>
-          <div><dt>{{ 'Fizetési feltétel' | uiText }}</dt><dd>{{ '{0} nap' | uiText: (financeWork.paymentDeadlineDays) }}</dd></div>
-        </dl>
         <div class="form-grid">
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Munka státusza' | uiText }}</mat-label>
@@ -341,6 +382,12 @@
             <mat-label>{{ 'Teljesítés dátuma' | uiText }}</mat-label>
             <input matInput type="date" name="financeCompletionDate" [ngModel]="form.completionDate" (ngModelChange)="changeFinanceCompletionDate($event)">
           </mat-form-field>
+          @if (isFieldVisible('poNumber') && selectedWork?.poNumber; as poNumber) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'PO number' | uiText }}</mat-label>
+              <input matInput [value]="poNumber" readonly>
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Számlaszám' | uiText }}</mat-label><input matInput name="financeInvoiceNumber" maxlength="150" [(ngModel)]="form.invoiceNumber">
           </mat-form-field>
@@ -357,11 +404,11 @@
           }
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Számlázott összeg' | uiText }}</mat-label>
-            <input matInput [value]="formatMoney(form.reporting.invoicedAmount ?? 0, financeWork.currency)" readonly>
+            <input matInput [value]="formatMoney(form.reporting.invoicedAmount ?? 0, selectedWork?.currency || defaultCurrency)" readonly>
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Fizetett összeg' | uiText }}</mat-label>
-            <input matInput [value]="formatMoney(form.reporting.paidAmount ?? 0, financeWork.currency)" readonly>
+            <input matInput [value]="formatMoney(form.reporting.paidAmount ?? 0, selectedWork?.currency || defaultCurrency)" readonly>
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Fizetési állapot' | uiText }}</mat-label>
@@ -369,12 +416,13 @@
           </mat-form-field>
         </div>
       </section>
-      <div class="sticky-actions">
-        <button mat-button type="button" (click)="backToTable()" [disabled]="saving">{{ 'Mégse' | uiText }}</button>
+      <div class="form-actions">
+        <button mat-button type="button" (click)="financeForm = null" [disabled]="saving">{{ 'Mégse' | uiText }}</button>
         <button mat-flat-button color="primary" type="submit" [disabled]="saving || billingForm.invalid">{{ 'Mentés' | uiText }}</button>
       </div>
     </form>
   }
+  </ng-template>
 
   @if (financeError) {
     <div class="empty large" role="alert">
@@ -383,9 +431,9 @@
     </div>
   }
 
-  <div class="loading" *ngIf="!showClients && loading && (detailView || !referencesLoaded)"><mat-spinner diameter="38"></mat-spinner></div>
+  <div class="loading" *ngIf="!showClients && (financeDetailLoading || (loading && (detailView || !referencesLoaded)))"><mat-spinner diameter="38"></mat-spinner></div>
 
-  <ng-container *ngIf="!showClients && !financeError && !showWorkForm && (!loading || (!detailView && referencesLoaded))">
+  <ng-container *ngIf="!showClients && !financeError && !showWorkForm && !financeDetailLoading && (!loading || (!detailView && referencesLoaded))">
     <ng-container *ngIf="!detailView">
       <div class="table-toolbar">
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ financeTenantId ? ('Keresés a munkák között' | uiText) : ('Search works' | uiText) }}</mat-label><mat-icon class="material-symbols-outlined" matPrefix>search</mat-icon><input matInput [(ngModel)]="search" (ngModelChange)="filtersChanged(true)"></mat-form-field>
@@ -465,7 +513,7 @@
               @let operational = operationalWork(work);
               @let hasSubWorks = !!operational?.subWorks?.length;
               <tr class="work-main-row" [class.expanded]="hasSubWorks && isWorkExpanded(work)" [class.deleted]="operational?.archivedAt"
-                  (dblclick)="selectWork(work)" [attr.title]="(financeTenantId ? 'Dupla kattintás a pénzügyi adatok megnyitásához' : 'Double-click to open work details') | uiText">
+                  (dblclick)="selectWork(work)" [attr.title]="'Double-click to open work details' | uiText">
                 @for (column of columns; track column.id) {
                   @switch (column.id) {
                     @case ('workNumber') {
@@ -531,6 +579,7 @@
                     @case ('subWorkCount') {
                       <td class="numeric"><strong>{{ operational?.subWorkCount }}</strong><small *ngIf="isFieldVisible('totalAmount') && work.totalAmount">{{ operational?.allocatedPercentage | number:'1.0-1' }}%</small></td>
                     }
+                    @case ('poNumber') { <td>{{ operational ? additionalColumnValue(operational, column.id) : (work.poNumber || '—') }}</td> }
                     @case ('invoiceNumber') { <td>{{ operational ? additionalColumnValue(operational, column.id) : (work.invoiceNumber || '—') }}</td> }
                     @case ('paymentDeadline') {
                       <td [class.overdue]="work.status !== 'paid' && isBillingOverdue(work.invoicePaymentDeadline)">{{ operational ? additionalColumnValue(operational, column.id) : ((billingDay(work.invoicePaymentDeadline) | date:'yyyy.MM.dd') || '—') }}</td>
@@ -552,7 +601,7 @@
                   @if (hasSubWorks && !numberVisible) {
                     <ng-container *ngTemplateOutlet="expandWork; context: { $implicit: work }"/>
                   }
-                  <button mat-icon-button type="button" (click)="$event.stopPropagation(); selectWork(work)" [attr.aria-label]="(financeTenantId ? 'Pénzügyi adatok szerkesztése · {0}' : 'Open {0} details') | uiText: work.workNumber"><mat-icon class="material-symbols-outlined">{{ financeTenantId ? 'edit' : 'arrow_forward' }}</mat-icon></button>
+                  <button mat-icon-button type="button" (click)="$event.stopPropagation(); selectWork(work)" [attr.aria-label]="'Open {0} details' | uiText: work.workNumber"><mat-icon class="material-symbols-outlined">arrow_forward</mat-icon></button>
                 </td>
               </tr>
               <tr class="work-expanded-row" *ngIf="operational && hasSubWorks && isWorkExpanded(operational)">
@@ -653,11 +702,16 @@
             </p>
           }
         </div>
-        <div class="detail-actions" *ngIf="auth.canEditFeature('workBoard') || auth.canDeleteFeature('workBoard')">
-          <button mat-stroked-button type="button" *ngIf="!work.archivedAt && auth.canEditFeature('workBoard')" (click)="startEditWork()"><mat-icon class="material-symbols-outlined">edit</mat-icon>{{ 'Edit' | uiText }}</button>
-          <button mat-stroked-button type="button" *ngIf="work.archivedAt && auth.canDeleteFeature('workBoard')" (click)="restoreWork()"><mat-icon class="material-symbols-outlined">restore_from_trash</mat-icon>{{ 'Restore' | uiText }}</button>
-          <button mat-icon-button type="button" *ngIf="!work.archivedAt && auth.canDeleteFeature('workBoard')" (click)="archiveWork()" aria-label="{{ 'Move work to deleted works' | uiText }}"><mat-icon class="material-symbols-outlined">delete</mat-icon></button>
+        <div class="detail-actions" *ngIf="!financeTenantId && (auth.canEditFeature('workBoard') || auth.canDeleteFeature('workBoard'))">
+          <button mat-stroked-button type="button" *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')" (click)="startEditWork()"><mat-icon class="material-symbols-outlined">edit</mat-icon>{{ 'Edit' | uiText }}</button>
+          <button mat-stroked-button type="button" *ngIf="work.archivedAt && !financeTenantId && auth.canDeleteFeature('workBoard')" (click)="restoreWork()"><mat-icon class="material-symbols-outlined">restore_from_trash</mat-icon>{{ 'Restore' | uiText }}</button>
+          <button mat-icon-button type="button" *ngIf="!work.archivedAt && !financeTenantId && auth.canDeleteFeature('workBoard')" (click)="archiveWork()" aria-label="{{ 'Move work to deleted works' | uiText }}"><mat-icon class="material-symbols-outlined">delete</mat-icon></button>
         </div>
+        @if (financeWork && !financeForm) {
+          <button mat-stroked-button type="button" (click)="startFinanceEdit()" [disabled]="saving">
+            <mat-icon class="material-symbols-outlined">edit</mat-icon>{{ 'Edit billing details' | uiText }}
+          </button>
+        }
       </header>
 
       <section class="detail-group">
@@ -677,18 +731,27 @@
           <div class="record-section-title"><mat-icon class="material-symbols-outlined">dashboard</mat-icon><h3>{{ 'Dashboard reporting' | uiText }}</h3></div>
           <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'reporting', work: work }"/>
           @if (showNextActions) {
-            <app-work-next-actions [work]="work" [editable]="auth.canEditFeature('workBoard') && auth.canEditFeature('effortTracking')"/>
+            <app-work-next-actions [work]="work" [editable]="!financeTenantId && auth.canEditFeature('workBoard') && auth.canEditFeature('effortTracking')"/>
           }
         </section>
-        <section class="detail-group" *ngIf="showFrom('completion', work.status) && hasCardDetails('completion', work)">
+        <section class="detail-group" *ngIf="showFrom('completion', work.status) && (hasCardDetails('completion', work) || performanceCertificateDocument)">
           <div class="record-section-title"><mat-icon class="material-symbols-outlined">task_alt</mat-icon><h3>{{ 'Completion' | uiText }}</h3></div>
           <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'completion', work: work }"/>
+          @if (performanceCertificateDocument; as certificate) {
+            <button type="button" class="certificate-download" (click)="previewCertificate(certificate, certificatePreview)" [disabled]="certificatePreviewLoading"
+              [title]="certificate.fileName">
+              <mat-icon class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</mat-icon>
+              <span>{{ 'Performance Certificate' | uiText }}</span>
+            </button>
+          }
         </section>
-        <section class="detail-group" *ngIf="showFrom('invoice', work.status) && hasCardDetails('invoice', work)">
+        <section class="detail-group" *ngIf="showFrom('invoice', work.status) && (hasCardDetails('invoice', work) || (isFieldVisible('poNumber') && work.poNumber))">
           <div class="record-section-title"><mat-icon class="material-symbols-outlined">receipt_long</mat-icon><h3>{{ 'Invoicing' | uiText }}</h3></div>
           <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'invoice', work: work }"/>
         </section>
       </div>
+
+      <ng-container *ngTemplateOutlet="financeEditor"/>
 
       <div class="allocation-card" *ngIf="isFieldVisible('totalAmount') && showFrom('offer', work.status)" [class.over-allocated]="work.remainingAmount < 0">
         <div class="allocation-head">
@@ -711,9 +774,9 @@
       </div>
 
       <section class="sub-section">
-        <div class="section-title"><div><h3>{{ 'Sub-works' | uiText }}</h3><p>{{ 'Execution steps and separately billable milestones.' | uiText }}</p></div><button mat-stroked-button type="button" *ngIf="!work.archivedAt && auth.canEditFeature('workBoard')" (click)="startCreateSubWork()"><mat-icon class="material-symbols-outlined">add</mat-icon>{{ 'Add sub-work' | uiText }}</button></div>
+        <div class="section-title"><div><h3>{{ 'Sub-works' | uiText }}</h3><p>{{ 'Execution steps and separately billable milestones.' | uiText }}</p></div><button mat-stroked-button type="button" *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')" (click)="startCreateSubWork()"><mat-icon class="material-symbols-outlined">add</mat-icon>{{ 'Add sub-work' | uiText }}</button></div>
 
-        <form class="grouped-editor nested" *ngIf="showSubWorkForm" (ngSubmit)="saveSubWork()">
+        <form class="grouped-editor nested" *ngIf="!financeTenantId && showSubWorkForm" (ngSubmit)="saveSubWork()">
           <section class="form-group">
             <div class="group-heading"><span>01</span><div><h3>{{ 'Basic information' | uiText }}</h3></div></div>
             <div class="form-grid">
@@ -768,7 +831,7 @@
               } @else { — }</td>
               <td class="numeric">{{ showFrom('offer', sub.status) ? ((sub.percentage | number:'1.0-2') + '%') : '—' }}</td>
               <td>{{ showFrom('invoice', sub.status) && sub.invoiceNumber ? sub.invoiceNumber : '—' }}</td>
-              <td class="row-actions"><ng-container *ngIf="!work.archivedAt && auth.canEditFeature('workBoard')"><button mat-icon-button type="button" (click)="startEditSubWork(sub)" aria-label="{{ 'Edit sub-work' | uiText }}"><mat-icon class="material-symbols-outlined">edit</mat-icon></button><button mat-icon-button type="button" *ngIf="auth.canDeleteFeature('workBoard')" (click)="archiveSubWork(sub)" aria-label="{{ 'Archive sub-work' | uiText }}"><mat-icon class="material-symbols-outlined">archive</mat-icon></button></ng-container></td>
+              <td class="row-actions"><ng-container *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')"><button mat-icon-button type="button" (click)="startEditSubWork(sub)" aria-label="{{ 'Edit sub-work' | uiText }}"><mat-icon class="material-symbols-outlined">edit</mat-icon></button><button mat-icon-button type="button" *ngIf="!financeTenantId && auth.canDeleteFeature('workBoard')" (click)="archiveSubWork(sub)" aria-label="{{ 'Archive sub-work' | uiText }}"><mat-icon class="material-symbols-outlined">archive</mat-icon></button></ng-container></td>
             </tr></tbody>
           </table>
         </div>
@@ -783,7 +846,7 @@
 
         <ng-container *ngTemplateOutlet="cardDetails; context: { $implicit: 'documents', work: work }"/>
 
-        <div class="document-upload" [class.has-custom-name]="documentCategory === 'other'" *ngIf="!work.archivedAt && auth.canEditFeature('workBoard')">
+        <div class="document-upload" [class.has-custom-name]="documentCategory === 'other'" *ngIf="!work.archivedAt && !financeTenantId && auth.canEditFeature('workBoard')">
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ 'Document type' | uiText }}</mat-label><mat-select [(ngModel)]="documentCategory"><mat-option *ngFor="let category of documentCategories" [value]="category.value">{{ category.label | uiText }}</mat-option></mat-select></mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" *ngIf="documentCategory === 'other'"><mat-label>{{ 'Custom document name' | uiText }}</mat-label><input matInput [(ngModel)]="documentCustomName"></mat-form-field>
           <input #documentFileInput type="file" hidden (change)="chooseDocument(documentFileInput)">
@@ -796,12 +859,12 @@
           <table class="documents-table">
             <thead><tr><th>{{ 'Document' | uiText }}</th><th>{{ 'Type' | uiText }}</th><th>{{ 'File' | uiText }}</th><th>{{ 'Uploaded' | uiText }}</th><th class="numeric">{{ 'Size' | uiText }}</th><th aria-label="{{ 'Actions' | uiText }}"></th></tr></thead>
             <tbody><tr *ngFor="let document of documents">
-              <td><div class="document-name"><mat-icon class="material-symbols-outlined">{{ documentIcon(document) }}</mat-icon><strong>{{ document.displayName }}</strong></div></td>
-              <td>{{ document.categoryLabel }}</td>
+              <td><div class="document-name"><mat-icon class="material-symbols-outlined">{{ documentIcon(document) }}</mat-icon><strong>{{ document.category === 'performance_certificate' ? ('Performance Certificate' | uiText) : document.displayName }}</strong></div></td>
+              <td>{{ document.category === 'performance_certificate' ? ('Performance Certificate' | uiText) : document.categoryLabel }}</td>
               <td class="file-name" [title]="document.fileName">{{ document.fileName }}</td>
               <td><span>{{ document.uploadedAt | date:'yyyy.MM.dd HH:mm' }}</span><small *ngIf="document.uploadedByName">{{ document.uploadedByName }}</small></td>
               <td class="numeric">{{ formatFileSize(document.size) }}</td>
-              <td class="document-actions"><button mat-icon-button type="button" (click)="downloadDocument(document)" aria-label="{{ 'Download document' | uiText }}"><mat-icon class="material-symbols-outlined">download</mat-icon></button><button mat-icon-button type="button" *ngIf="!work.archivedAt && auth.canDeleteFeature('workBoard')" (click)="deleteDocument(document)" aria-label="{{ 'Delete document' | uiText }}"><mat-icon class="material-symbols-outlined">delete</mat-icon></button></td>
+              <td class="document-actions"><button mat-icon-button type="button" (click)="downloadDocument(document)" aria-label="{{ 'Download document' | uiText }}"><mat-icon class="material-symbols-outlined">download</mat-icon></button><button mat-icon-button type="button" *ngIf="!work.archivedAt && !financeTenantId && auth.canDeleteFeature('workBoard')" (click)="deleteDocument(document)" aria-label="{{ 'Delete document' | uiText }}"><mat-icon class="material-symbols-outlined">delete</mat-icon></button></td>
             </tr></tbody>
           </table>
         </div>

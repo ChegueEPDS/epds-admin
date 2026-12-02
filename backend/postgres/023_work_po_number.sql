@@ -1,0 +1,1 @@
+ALTER TABLE work_items ADD COLUMN IF NOT EXISTS po_number text NOT NULL DEFAULT '';

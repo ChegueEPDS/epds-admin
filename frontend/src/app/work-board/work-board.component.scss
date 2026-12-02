@@ -8,3 +8,59 @@
 }
 
 .page-header { margin-bottom: 14px; }
+
+.certificate-drop-zone {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed var(--mat-sys-outline);
+  border-radius: 12px;
+
+  &.dragging {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+  }
+
+  > mat-icon {
+    color: var(--mat-sys-primary);
+  }
+}
+
+.certificate-file-name {
+  overflow-wrap: anywhere;
+}
+
+.certificate-download {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &:hover, &:focus-visible {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  mat-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 30px;
+  }
+}
+
+.certificate-preview {
+  display: block;
+  width: 100%;
+  height: min(60dvh, 900px);
+  border: 0;
+}

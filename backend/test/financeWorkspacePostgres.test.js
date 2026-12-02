@@ -18,11 +18,13 @@ test('Finance access scopes tenants, records and writes to the billing workflow'
   const tenants = require('../src/repositories/postgres/tenantRepository');
   const users = require('../src/repositories/postgres/userRepository');
   const works = require('../src/repositories/postgres/workBoardRepository');
+  const storage = require('../src/services/fileStorageService');
   const app = require('../src/app');
 
   const tenantIds = [];
   const userIds = [];
   const quoteFixtures = new Map();
+  const documentKeys = [];
   let server;
   t.after(async () => {
     if (server) await new Promise((resolve) => server.close(resolve));
@@ -34,6 +36,7 @@ test('Finance access scopes tenants, records and writes to the billing workflow'
       if (original) await query('UPDATE mnb_exchange_rate_snapshots SET data=$2 WHERE id=$1', [id, original]);
       else await query('DELETE FROM mnb_exchange_rate_snapshots WHERE id=$1', [id]);
     }
+    await Promise.all(documentKeys.map((key) => storage.deleteFile(key)));
     await closePostgres();
   });
 
@@ -75,7 +78,8 @@ test('Finance access scopes tenants, records and writes to the billing workflow'
   const ordinaryFinance = await session(allowed, 'Finance', 'ordinary');
   const otherMember = await session(finance, 'User', 'non-finance');
   const billing = await works.createWork(allowed.id, null, { name: 'Billable', status: 'completed_billable',
-    costAmount: 5, reporting: { nextAction: 'Internal' } });
+    costAmount: 5, description: 'Visible operational details', responsible: 'Work lead',
+    reporting: { nextAction: 'Internal' } });
   const ongoing = await works.createWork(allowed.id, null, { name: 'Ongoing', status: 'in_progress' });
   const archived = await works.createWork(allowed.id, null, { name: 'Archived', status: 'paid' });
   await works.archiveWork(allowed.id, archived.id, null);
@@ -99,7 +103,7 @@ test('Finance access scopes tenants, records and writes to the billing workflow'
 
   assert.equal((await (await request('/auth/me')).json()).user.tenantType, 'finance');
   const directory = await (await request('/finance/tenants')).json();
-  assert.deepEqual(directory.tenants.filter(({ id }) => tenantIds.includes(id)), [{ id: allowed.id, name: allowed.displayName }]);
+  assert.deepEqual(directory.tenants.filter(({ id }) => tenantIds.includes(id)), [{ id: allowed.id, name: allowed.displayName, shortName: null }]);
   const logoDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=';
   await tenants.save({ ...allowed, logoDataUrl });
   await tenants.save({ ...allowed, logoDataUrl: undefined });
@@ -126,6 +130,32 @@ test('Finance access scopes tenants, records and writes to the billing workflow'
     assert.equal((await request(list + '/' + hidden.id + '?includeDeleted=true')).status, 404);
     assert.equal((await request(list + '/' + hidden.id, { body: { fieldRevision: 0, invoiceNumber: 'DENIED' } })).status, 404);
   }
+  const detail = await (await request(item)).json();
+  assert.equal(detail.work.description, 'Visible operational details');
+  assert.equal(detail.work.responsible, 'Work lead');
+  assert.equal(detail.work.costAmount, undefined);
+  assert.equal(detail.work.reporting.nextAction, undefined);
+  assert.ok(detail.layout.hiddenFields.includes('margin'));
+
+  const file = Buffer.from('%PDF-1.7\nFinance certificate fixture');
+  const storageKey = `work-documents/${allowed.id}/${billing.id}/finance-test.pdf`;
+  await storage.uploadBuffer(storageKey, file);
+  documentKeys.push(storageKey);
+  const certificate = await works.createDocument(allowed.id, billing.id, null, {
+    category: 'performance_certificate', displayName: 'Performance Certificate',
+    fileName: 'certificate.pdf', storageKey, contentType: 'application/pdf', size: file.length
+  });
+  const documents = await (await request(item + '/documents')).json();
+  assert.deepEqual(documents.documents.map(({ id }) => id), [certificate.id]);
+  assert.equal(documents.documents[0].storageKey, undefined);
+  const downloadPath = '/documents/' + certificate.id + '/file';
+  const download = await request(item + downloadPath);
+  assert.equal(download.status, 200);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), file);
+  assert.equal((await request(list + '/' + existingInvoice.id + downloadPath)).status, 404);
+  assert.equal((await request(list + '/' + ongoing.id + '/documents')).status, 404);
+  assert.equal((await request(item + '/documents', { session: otherMember })).status, 403);
+
   for (const changes of [{ totalAmount: 42 }, { reporting: { nextAction: 'DENIED' } }, { status: 'paid' }, { status: 'closed' }]) {
     assert.equal((await request(item, { body: { fieldRevision: 0, ...changes } })).status, 400);
   }

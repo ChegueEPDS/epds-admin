@@ -12,6 +12,9 @@ const SubWorkItem = require('../models/subWorkItem');
 const { workPaymentSummary } = require('../services/workPaymentSummary');
 const { workBillingDates } = require('../services/workBillingDates');
 const { lockWorkRates } = require('../services/workExchangeRates');
+const { presentWork: presentWorkDetail } = require('../controllers/workBoardController');
+const workBoard = require('../controllers/workBoardControllerFacade');
+const workFields = require('../services/workFields');
 const { markMongoDashboardDirty } = require('../services/workDashboardSnapshots');
 
 const router = express.Router();
@@ -49,6 +52,7 @@ function presentWork(work, subWorks) {
     id: String(work._id), workNumber: work.workNumber, name: work.name, customer: work.customer || '',
     status: work.status, currency: work.currency || 'HUF',
     totalAmount: Number(work.totalAmount || 0), completionDate: work.completionDate || null,
+    poNumber: work.poNumber || '',
     invoiceNumber: work.invoiceNumber || '', invoiceDate: work.invoiceDate || null,
     invoicePaymentDeadline: work.invoicePaymentDeadline || null, paidAt: work.paidAt || null,
     paymentDeadlineDays: work.paymentDeadlineDays ?? 30,
@@ -86,7 +90,8 @@ async function findWork(tenantId, id) {
 }
 
 function financeSubWorks(tenantId, work) {
-  return work.subWorks || SubWorkItem.find({ tenantId, workItemId: work._id, archivedAt: { $exists: false } }).lean();
+  return pg() ? works.listSubWorks(tenantId, [work.id])
+    : SubWorkItem.find({ tenantId, workItemId: work._id, archivedAt: { $exists: false } }).sort({ sequenceNumber: 1 }).lean();
 }
 
 function dateValue(value) {
@@ -167,14 +172,14 @@ router.get('/finance/tenants/:tenantId/works', handle(async (req, res) => {
     result = { works: rows, total };
   }
   const subWorksById = new Map();
-  if (!pg()) {
-    for (const sub of await SubWorkItem.find({ tenantId, workItemId: { $in: result.works.map((work) => work._id) },
-      archivedAt: { $exists: false } }).lean()) {
-      const id = String(sub.workItemId);
-      const group = subWorksById.get(id) || [];
-      group.push(sub);
-      subWorksById.set(id, group);
-    }
+  const ids = result.works.map((work) => work._id);
+  const children = pg() ? await works.listSubWorks(tenantId, ids)
+    : await SubWorkItem.find({ tenantId, workItemId: { $in: ids }, archivedAt: { $exists: false } }).lean();
+  for (const sub of children) {
+    const id = String(sub.workItemId);
+    const group = subWorksById.get(id) || [];
+    group.push(sub);
+    subWorksById.set(id, group);
   }
   res.json({ tenant: presentTenant(tenant), works: result.works.map((work) =>
     presentWork(work, work.subWorks || subWorksById.get(String(work._id)) || [])),
@@ -185,8 +190,33 @@ router.get('/finance/tenants/:tenantId/works/:id', handle(async (req, res) => {
   const tenant = await target(req);
   const tenantId = String(tenant._id);
   const work = await findWork(tenantId, req.params.id);
-  res.json({ work: presentWork(work, await financeSubWorks(tenantId, work)) });
+  const [subWorks, layout] = await Promise.all([financeSubWorks(tenantId, work), workFields.settings(tenantId)]);
+  const hiddenFields = new Set([...(layout.hiddenFields || []), 'cost', 'margin', 'nextAction', 'actionDue']);
+  const fields = layout.fields.filter((field) => !field.archived && !hiddenFields.has(field.id) && workFields.relevant(field, work.status));
+  const { costAmount, marginPercent, ...detail } = presentWorkDetail(work, subWorks);
+  detail.customFields = Object.fromEntries(fields.filter((field) => Object.hasOwn(detail.customFields, field.id))
+    .map((field) => [field.id, detail.customFields[field.id]]));
+  res.json({ work: { ...detail, ...presentWork(work, subWorks) },
+    layout: { ...layout, fields, hiddenFields: [...hiddenFields] } });
 }));
+
+function financeFileRead(handler, customField = false) {
+  return handle(async (req, res, next) => {
+    const tenant = await target(req);
+    const tenantId = String(tenant._id);
+    const work = await findWork(tenantId, req.params.id);
+    if (customField && (await workFields.settings(tenantId)).hiddenFields?.includes(req.params.fieldId)) {
+      throw fail('File not found.', 404);
+    }
+    req.scope = { tenantId, tenantType: tenant.type };
+    if (customField) return workFields.download(req, res, work);
+    return handler(req, res, next);
+  });
+}
+
+router.get('/finance/tenants/:tenantId/works/:id/documents', financeFileRead(workBoard.listDocuments));
+router.get('/finance/tenants/:tenantId/works/:id/documents/:documentId/file', financeFileRead(workBoard.downloadDocument));
+router.get('/finance/tenants/:tenantId/works/:id/custom-fields/:fieldId/file', financeFileRead(null, true));
 
 router.patch('/finance/tenants/:tenantId/works/:id', handle(async (req, res) => {
   const tenant = await target(req);
