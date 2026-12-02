@@ -51,11 +51,17 @@
     background: var(--mat-sys-surface-container-high);
   }
 
-  mat-icon {
-    width: 30px;
-    height: 30px;
-    font-size: 30px;
+  .document-type-icon {
+    width: 34px;
+    height: 38px;
   }
+}
+
+.document-type-icon {
+  width: 22px;
+  height: 26px;
+  object-fit: contain;
+  flex: none;
 }
 
 .certificate-preview-header {

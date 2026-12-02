@@ -780,13 +780,12 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
   documentIcon(document: WorkDocument): string {
     const type = document.contentType.toLowerCase();
     const name = document.fileName.toLowerCase();
-    if (type === 'application/pdf' || /\.pdf$/.test(name)) return 'picture_as_pdf';
-    if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|tiff?|bmp|heic)$/.test(name)) return 'image';
-    if (/excel|spreadsheet|csv/.test(type) || /\.(xlsx?|ods|csv)$/.test(name)) return 'table';
-    if (/word|opendocument.text|rtf|text\/plain/.test(type) || /\.(docx?|odt|rtf|txt)$/.test(name)) return 'description';
-    if (/presentation|powerpoint/.test(type) || /\.(pptx?|odp)$/.test(name)) return 'slideshow';
-    if (/zip|compressed/.test(type) || /\.(zip|7z|rar|gz)$/.test(name)) return 'folder_zip';
-    return 'draft';
+    let icon = 'other';
+    if (type === 'application/pdf' || /\.pdf$/.test(name)) icon = 'pdf';
+    else if (/excel|spreadsheet|csv/.test(type) || /\.(xlsx?|xlsm|ods|csv)$/.test(name)) icon = 'xlsx';
+    else if (/word|opendocument.text|rtf/.test(type) || /\.(docx?|docm|odt|rtf)$/.test(name)) icon = 'docx';
+    else if (/presentation|powerpoint/.test(type) || /\.(pptx?|pptm|odp)$/.test(name)) icon = 'pptx';
+    return 'public/file-icons/' + icon + '.svg';
   }
   cancelForms(): void { this.showWorkForm = false; this.showSubWorkForm = false; this.editingSubWorkId = null; }
   cancelWorkEditor(): void { this.showWorkForm = false; this.detailView = Boolean(this.editingWork && this.selectedWork); }

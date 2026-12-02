@@ -739,7 +739,7 @@
           @if (performanceCertificateDocument; as certificate) {
             <button type="button" class="certificate-download" (click)="previewCertificate(certificate, certificatePreview)" [disabled]="certificatePreviewLoading"
               [title]="certificate.fileName">
-              <mat-icon class="material-symbols-outlined" aria-hidden="true">{{ documentIcon(certificate) }}</mat-icon>
+              <img class="document-type-icon" [src]="documentIcon(certificate)" alt="">
               <span>{{ 'Performance Certificate' | uiText }}</span>
             </button>
           }
@@ -858,7 +858,7 @@
           <table class="documents-table">
             <thead><tr><th>{{ 'Document' | uiText }}</th><th>{{ 'Type' | uiText }}</th><th>{{ 'File' | uiText }}</th><th>{{ 'Uploaded' | uiText }}</th><th class="numeric">{{ 'Size' | uiText }}</th><th aria-label="{{ 'Actions' | uiText }}"></th></tr></thead>
             <tbody><tr *ngFor="let document of documents">
-              <td><div class="document-name"><mat-icon class="material-symbols-outlined">{{ documentIcon(document) }}</mat-icon><strong>{{ document.category === 'performance_certificate' ? ('Performance Certificate' | uiText) : document.displayName }}</strong></div></td>
+              <td><div class="document-name"><img class="document-type-icon" [src]="documentIcon(document)" alt=""><strong>{{ document.category === 'performance_certificate' ? ('Performance Certificate' | uiText) : document.displayName }}</strong></div></td>
               <td>{{ document.category === 'performance_certificate' ? ('Performance Certificate' | uiText) : document.categoryLabel }}</td>
               <td class="file-name" [title]="document.fileName">{{ document.fileName }}</td>
               <td><span>{{ document.uploadedAt | date:'yyyy.MM.dd HH:mm' }}</span><small *ngIf="document.uploadedByName">{{ document.uploadedByName }}</small></td>
