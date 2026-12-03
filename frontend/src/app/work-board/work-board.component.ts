@@ -936,6 +936,12 @@ export class WorkBoardComponent implements OnInit, OnDestroy {
     return orderLayout(cardLayout(card, this.customFields, this.hiddenFields)
       .filter((item) => item.visible || (includeServiceType && item.id === 'serviceTypeId')), this.fieldOrder?.[card]);
   }
+  orderedDetailFields(card: WorkFieldCard): LayoutItem[] {
+    const fields = this.orderedFields(card);
+    return card === 'offer' && fields.some(({ id }) => id === 'totalAmount')
+      ? fields.filter(({ id }) => id !== 'currency')
+      : fields;
+  }
   customField(id: string): WorkField | undefined { return this.customFields.find((field) => field.id === id); }
   get hasExecutionInputs(): boolean {
     return this.orderedFields('execution').some(({ id }) => id !== 'margin');

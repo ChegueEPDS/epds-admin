@@ -210,12 +210,9 @@
 }
 
 .message-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   padding: 18px 20px 16px;
   border-bottom: 1px solid var(--brand-border);
-  background: color-mix(in srgb, var(--brand-panel) 96%, transparent);
+  background: var(--brand-panel);
 }
 
 .message-title {
@@ -254,7 +251,8 @@
   margin: 16px;
   padding: 20px;
   min-height: calc(100% - 190px);
-  overflow-x: auto;
+  overflow-x: clip;
+  overflow-wrap: anywhere;
   border: 1px solid var(--brand-border);
   border-radius: 12px;
   background: var(--brand-panel);
@@ -264,6 +262,29 @@
 .text-body {
   white-space: pre-wrap;
   font-family: inherit;
+}
+
+// HTML inserted through innerHTML has no Angular style scope attributes.
+.html-body ::ng-deep * {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.html-body ::ng-deep :not(pre, pre *) {
+  white-space: normal;
+}
+
+.html-body ::ng-deep pre {
+  white-space: pre-wrap;
+}
+
+.html-body ::ng-deep table {
+  table-layout: fixed;
+}
+
+.html-body ::ng-deep img {
+  height: auto;
 }
 
 .loading-block {
@@ -305,6 +326,8 @@
 .compose-dialog .compose-content {
   flex: 1;
   max-height: none;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
 }
 
 .compose-form,
@@ -315,6 +338,24 @@
 
 .compose-form {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.forward-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.compose-form > *,
+.forward-form > * {
+  min-width: 0;
+}
+
+.compose-form ::ng-deep .wysiwyg-editor {
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
+.compose-form ::ng-deep .wysiwyg-editor pre {
+  white-space: pre-wrap;
 }
 
 .full-width {
@@ -369,7 +410,15 @@
 
 @media (max-width: 760px) {
   .compose-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compose-dialog .compose-content {
+    padding-inline: 12px;
+  }
+
+  .compose-actions button {
+    min-width: 0;
   }
 
   .mail-search {
@@ -377,8 +426,42 @@
     width: 100%;
   }
 
+  .mailbox-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-panel {
+    max-height: none;
+  }
+
+  .message-head {
+    padding: 12px;
+  }
+
+  .message-title {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .message-meta-grid {
-    grid-template-columns: 1fr;
+    gap: 6px 8px;
+    font-size: 13px;
+  }
+
+  .html-body,
+  .text-body {
+    margin: 8px;
+    padding: 10px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .html-body ::ng-deep table[width] {
+    width: 100%;
+  }
+
+  .html-body ::ng-deep :is(col, td, th)[width] {
+    width: auto;
   }
 }
 

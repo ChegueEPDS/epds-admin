@@ -71,7 +71,7 @@
 
   <ng-template #cardDetails let-card let-work="work">
     <dl class="data-grid compact-data-grid">
-      @for (item of orderedFields(card); track item.id) {
+      @for (item of orderedDetailFields(card); track item.id) {
         @if (customField(item.id); as field) {
           @if (customAmount(work, field.id); as amount) {
             <div><dt>{{ field.label }}</dt><dd>
